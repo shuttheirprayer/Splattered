@@ -1,9 +1,9 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.SplatteredConfig;
-import com.misanthropy.splattered.Splattered;
 import com.misanthropy.splattered.BloodType;
 import com.misanthropy.splattered.BloodTypes;
+import com.misanthropy.splattered.Splattered;
+import com.misanthropy.splattered.SplatteredConfig;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;

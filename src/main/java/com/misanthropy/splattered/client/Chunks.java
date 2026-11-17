@@ -1,8 +1,7 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.Splattered;
-import com.misanthropy.splattered.client.ShaderPackCompat;
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.Splattered;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -28,6 +27,7 @@ public final class Chunks {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int CAP = 220;
+    private static boolean staticPass;
     private static final float GRAVITY = 0.05F;
     private static final float DRAG = 0.98F;
     private static final int[][] SIDES = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4}, {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
@@ -318,19 +318,52 @@ public final class Chunks {
         }
     }
 
-    static void draw(Matrix4f matrix, Matrix3f normal, Vec3 cam, float partial) {
-        float span = 6.0F * GoreAtlas.TEXEL;
+    static boolean still(int i) {
+        return REST[i] && SINK[i] == 0.0F && LIFE[i] - AGE[i] >= 40;
+    }
+
+    static long stillSignature() {
+        long sum = 0L;
+        int n = 0;
         for (int i = 0; i < count; i++) {
+            if (!still(i)) continue;
+            n++;
+            long h = (SEED[i] * 0x9E3779B97F4A7C15L) ^ ((long) LIGHT[i] << 17) ^ Double.doubleToLongBits(X[i]) ^ Double.doubleToLongBits(Y[i]) * 31L;
+            sum += h ^ (h >>> 29);
+        }
+        return sum * 31L + n;
+    }
+
+    static void draw(Matrix4f matrix, Matrix3f normal, Vec3 cam, float partial) {
+        emit(matrix, normal, cam.x, cam.y, cam.z, cam, partial, GoreMesh.active() ? 1 : 0);
+    }
+
+    static void drawStatic(Matrix4f matrix, Matrix3f normal, double ox, double oy, double oz, Vec3 cam) {
+        emit(matrix, normal, ox, oy, oz, cam, 1.0F, 2);
+    }
+
+    private static void emit(Matrix4f matrix, Matrix3f normal, double baseX, double baseY, double baseZ, Vec3 cam, float partial, int mode) {
+        float span = 6.0F * GoreAtlas.TEXEL;
+        float view = mode == 2 ? 48.0F + GoreMesh.MARGIN : 48.0F;
+        for (int i = 0; i < count; i++) {
+            boolean still = still(i);
+            if (mode == 1 && still || mode == 2 && !still) continue;
             float t = Splattered.time().partial(EVERY[i], partial);
-            float cx = (float) (Mth.lerp(t, PX[i], X[i]) - cam.x);
-            float cy = (float) (Mth.lerp(t, PY[i], Y[i]) - cam.y);
-            float cz = (float) (Mth.lerp(t, PZ[i], Z[i]) - cam.z);
-            if (cx * cx + cy * cy + cz * cz > 48.0F * 48.0F) continue;
+            double wx = Mth.lerp(t, PX[i], X[i]);
+            double wy = Mth.lerp(t, PY[i], Y[i]);
+            double wz = Mth.lerp(t, PZ[i], Z[i]);
+            float dx = (float) (wx - cam.x);
+            float dy = (float) (wy - cam.y);
+            float dz = (float) (wz - cam.z);
+            if (dx * dx + dy * dy + dz * dz > view * view) continue;
+            float cx = (float) (wx - baseX);
+            float cy = (float) (wy - baseY);
+            float cz = (float) (wz - baseZ);
             float shrink = REST[i] ? 1.0F : Mth.clamp((LIFE[i] - AGE[i] - t) / 10.0F, 0.0F, 1.0F);
             float cell = SIZE[i] * shrink;
             if (cell <= 0.002F) continue;
             float base = cy - SINK[i];
-            if (!GoreVerts.visible(cx, base, cz, cell * 3.2F)) continue;
+            if (mode != 2 && !GoreVerts.visible(dx, dy - SINK[i], dz, cell * 3.2F)) continue;
             SPIN_Q.setAngleAxis(Mth.lerp(t, PROT[i], ROT[i]), AXIS_X[i], AXIS_Y[i], AXIS_Z[i]);
             AX.set(1.0F, 0.0F, 0.0F).rotate(SPIN_Q);
             AY.set(0.0F, 1.0F, 0.0F).rotate(SPIN_Q);
@@ -349,6 +382,7 @@ public final class Chunks {
                 float jx = 0.75F + 0.5F * GoreAtlas.hash(SEED[i], n, 1);
                 float jy = 0.6F + 0.6F * GoreAtlas.hash(SEED[i], n, 2);
                 float jz = 0.75F + 0.5F * GoreAtlas.hash(SEED[i], n, 3);
+                staticPass = mode == 2;
                 cube(matrix, normal, cx + AX.x * ox + AY.x * oy + AZ.x * oz, base + AX.y * ox + AY.y * oy + AZ.y * oz, cz + AX.z * ox + AY.z * oy + AZ.z * oz,
                         cell * 0.5F * jx, cell * 0.5F * jy, cell * 0.5F * jz, color, LIGHT[i], us, vs, span);
             }
@@ -372,7 +406,7 @@ public final class Chunks {
             float nz = AX.z * n[0] + AY.z * n[1] + AZ.z * n[2];
             int[] side = SIDES[f];
             int first = side[0];
-            if (GoreVerts.cull && CX[first] * nx + CY[first] * ny + CZ[first] * nz >= 0.0F) continue;
+            if (GoreVerts.cull && !staticPass && CX[first] * nx + CY[first] * ny + CZ[first] * nz >= 0.0F) continue;
             int packed = GoreVerts.normal(normal, nx, ny, nz);
             for (int k = 0; k < 4; k++) {
                 int p = side[k];

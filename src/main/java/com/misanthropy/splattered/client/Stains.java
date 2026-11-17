@@ -1,7 +1,7 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.Splattered;
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.Splattered;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
@@ -61,6 +61,7 @@ public final class Stains {
     private static long clock;
     static final int WET_PRINT = 180;
     private static int sweep;
+    static int version;
     private static Face[] sweepList = new Face[0];
 
     static {
@@ -312,6 +313,7 @@ public final class Stains {
         made.light = sample(level, made);
         FACES.put(key, made);
         ORDER.addLast(made);
+        version++;
         return made;
     }
 
@@ -385,6 +387,7 @@ public final class Stains {
         face.dead = true;
         FACES.remove(face.key);
         ORDER.remove(face);
+        version++;
         if (face.tile >= 0) {
             NativeImage image = GoreAtlas.image();
             image.fillRect(GoreAtlas.tileX(face.tile), GoreAtlas.tileY(face.tile), GoreAtlas.TILE, GoreAtlas.TILE, 0);
@@ -465,7 +468,11 @@ public final class Stains {
             }
             face.next = clock;
         }
-        face.light = face.glow ? LightTexture.FULL_BRIGHT : sample(level, face);
+        int light = face.glow ? LightTexture.FULL_BRIGHT : sample(level, face);
+        if (light != face.light) {
+            face.light = light;
+            version++;
+        }
         if (clock >= face.next) mark(face);
     }
 
@@ -561,8 +568,12 @@ public final class Stains {
                         Mth.lerp(dry, tw[2], td[2]) * darken, 0.92F * type.alpha * FADE[stage]));
             }
         }
+        if (face.glow != glow) version++;
         face.glow = glow;
-        if (glow) face.light = LightTexture.FULL_BRIGHT;
+        if (glow && face.light != LightTexture.FULL_BRIGHT) {
+            face.light = LightTexture.FULL_BRIGHT;
+            version++;
+        }
         return true;
     }
 
@@ -610,6 +621,15 @@ public final class Stains {
     }
 
     static void draw(Matrix4f matrix, Matrix3f normal, Vec3 cam, boolean soak) {
+        emit(matrix, normal, cam.x, cam.y, cam.z, cam, soak, true);
+    }
+
+    static void drawStatic(Matrix4f matrix, Matrix3f normal, double ox, double oy, double oz, Vec3 cam, boolean soak) {
+        emit(matrix, normal, ox, oy, oz, cam, soak, false);
+    }
+
+    private static void emit(Matrix4f matrix, Matrix3f normal, double ox, double oy, double oz, Vec3 cam, boolean soak, boolean cull) {
+        double view = cull ? VIEW : VIEW + GoreMesh.MARGIN;
         for (Face face : ORDER) {
             if (face.tile < 0) continue;
             int x = BlockPos.getX(face.pos);
@@ -619,17 +639,19 @@ public final class Stains {
             double ry = y + 0.5 - cam.y;
             double rz = z + 0.5 - cam.z;
             double d2 = rx * rx + ry * ry + rz * rz;
-            if (d2 > VIEW * VIEW) continue;
+            if (d2 > view * view) continue;
             Direction dir = Direction.from3DDataValue(face.dir);
             double p = face.plane / 16.0;
-            double facing = dir.getAxis().choose(cam.x - x, cam.y - y, cam.z - z) - p;
-            if (dir.getAxisDirection() == Direction.AxisDirection.POSITIVE ? facing <= 0 : facing >= 0) continue;
-            if (!GoreVerts.visible((float) rx, (float) ry, (float) rz, 0.9F)) continue;
+            if (cull) {
+                double facing = dir.getAxis().choose(cam.x - x, cam.y - y, cam.z - z) - p;
+                if (dir.getAxisDirection() == Direction.AxisDirection.POSITIVE ? facing <= 0 : facing >= 0) continue;
+                if (!GoreVerts.visible((float) rx, (float) ry, (float) rz, 0.9F)) continue;
+            }
             float lift = (soak ? 0.0012F : 0.0018F) + (float) Math.sqrt(d2) * (soak ? 0.00005F : 0.00008F);
             float[] a = AXES[face.dir];
-            float bx = (float) (x - cam.x) + dir.getStepX() * lift;
-            float by = (float) (y - cam.y) + dir.getStepY() * lift;
-            float bz = (float) (z - cam.z) + dir.getStepZ() * lift;
+            float bx = (float) (x - ox) + dir.getStepX() * lift;
+            float by = (float) (y - oy) + dir.getStepY() * lift;
+            float bz = (float) (z - oz) + dir.getStepZ() * lift;
             switch (dir.getAxis()) {
                 case X -> bx += (float) p;
                 case Y -> by += (float) p;
@@ -720,6 +742,7 @@ public final class Stains {
         for (Face face : ORDER.toArray(new Face[0])) kill(face);
         FACES.clear();
         ORDER.clear();
+        version++;
         DIRTY.clear();
         sweep = sweepList.length;
     }

@@ -1,11 +1,6 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.SplatteredConfig;
-import com.misanthropy.splattered.Splattered;
-import com.misanthropy.splattered.client.ShaderPackCompat;
-import com.misanthropy.splattered.BloodType;
-import com.misanthropy.splattered.BloodTypes;
-import com.misanthropy.splattered.GoreNetwork;
+import com.misanthropy.splattered.*;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
@@ -642,19 +637,31 @@ public final class GoreFx {
 
     private static void draw(RenderLevelStageEvent event) {
         GoreVerts.frame(event.getFrustum(), event.getCamera().getPosition());
+        boolean retained = GoreMesh.active();
+        Vec3 eye = event.getCamera().getPosition();
+        if (retained) {
+            GoreMesh.prepare(eye, !Stains.isEmpty() && !ShaderPackCompat.isShaderPackActive());
+        }
         if (!Stains.isEmpty() && !ShaderPackCompat.isShaderPackActive()) {
             RenderType soak = GoreAtlas.soakType();
             PoseStack.Pose base = event.getPoseStack().last();
-            GoreVerts.begin(BUFFERS.getBuffer(soak), true);
-            Stains.draw(base.pose(), base.normal(), event.getCamera().getPosition(), true);
-            GoreVerts.end();
-            BUFFERS.endBatch(soak);
+            if (retained) {
+                GoreMesh.drawSoak(soak, base.pose(), event.getProjectionMatrix(), eye);
+            } else {
+                GoreVerts.begin(BUFFERS.getBuffer(soak), true);
+                Stains.draw(base.pose(), base.normal(), eye, true);
+                GoreVerts.end();
+                BUFFERS.endBatch(soak);
+            }
         }
         if (!Corpses.isEmpty()) {
             Corpses.draw(BUFFERS, event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
             BUFFERS.endBatch();
         }
         RenderType type = GoreAtlas.type();
+        if (retained) {
+            GoreMesh.drawMain(type, event.getPoseStack().last().pose(), event.getProjectionMatrix(), eye);
+        }
         GoreVerts.begin(BUFFERS.getBuffer(type), false);
         PoseStack.Pose pose = event.getPoseStack().last();
         Matrix4f matrix = pose.pose();
@@ -670,7 +677,9 @@ public final class GoreFx {
         ClientLevel level = Minecraft.getInstance().level;
         if (level != null && !Stains.isEmpty()) {
             Stains.upload(level);
-            Stains.draw(matrix, normal, cam, false);
+            if (!retained) {
+                Stains.draw(matrix, normal, cam, false);
+            }
         }
         Chunks.draw(matrix, normal, cam, partial);
         Corpses.drawFlesh(matrix, normal, cam, partial);
@@ -772,6 +781,7 @@ public final class GoreFx {
     }
 
     static void clear() {
+        GoreMesh.clear();
         count = 0;
         cursor = 0;
         STREAMS.clear();

@@ -1,11 +1,9 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.SplatteredConfig;
-
-import com.misanthropy.splattered.Splattered;
-import com.misanthropy.splattered.client.ShaderPackCompat;
 import com.misanthropy.splattered.BloodType;
 import com.misanthropy.splattered.BloodTypes;
+import com.misanthropy.splattered.Splattered;
+import com.misanthropy.splattered.SplatteredConfig;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;

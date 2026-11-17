@@ -1,6 +1,5 @@
 package com.misanthropy.splattered.client;
 
-import java.lang.reflect.Method;
 import com.misanthropy.splattered.SplatteredConfig;
 import net.minecraft.Util;
 import net.minecraft.client.GraphicsStatus;
@@ -8,6 +7,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.fml.ModList;
+
+import java.lang.reflect.Method;
 
 @OnlyIn(Dist.CLIENT)
 public final class ShaderPackCompat {

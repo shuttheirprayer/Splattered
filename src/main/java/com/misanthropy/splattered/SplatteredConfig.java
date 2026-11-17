@@ -11,6 +11,7 @@ public final class SplatteredConfig {
     public static final ForgeConfigSpec.BooleanValue ENABLED;
     public static final ForgeConfigSpec.BooleanValue REDUCED_VISUALS;
     public static final ForgeConfigSpec.BooleanValue MILD;
+    public static final ForgeConfigSpec.BooleanValue CACHED_GORE;
     public static final ForgeConfigSpec.ConfigValue<List<? extends String>> BLACKLIST;
 
     static {
@@ -18,6 +19,7 @@ public final class SplatteredConfig {
         ENABLED = builder.comment("Off removes every gore effect: blood, stains, wounds and gibs").define("enabled", true);
         REDUCED_VISUALS = builder.comment("Halves gore particle counts and skips the costliest effects").define("reducedVisuals", false);
         MILD = builder.comment("Some blood on hits and the floor, but no gibs, pools, trails or wounds on mobs").define("mild", false);
+        CACHED_GORE = builder.comment("Keep blood stains and gibs that lie still on the graphics card and only rebuild them when they change, instead of every frame. Turn off if gore on the ground ever looks wrong with a shader pack").define("cachedGore", true);
         BLACKLIST = builder.comment("Entities that never bleed. Entity IDs like \"minecraft:zombie\", or \"modid:*\" for a whole mod")
                 .defineListAllowEmpty("blacklist", List.of(), o -> o instanceof String s && ResourceLocation.isValidResourceLocation(s.replace("*", "x")));
         SPEC = builder.build();

@@ -1,8 +1,7 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.Splattered;
-import com.misanthropy.splattered.client.ShaderPackCompat;
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.Splattered;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;

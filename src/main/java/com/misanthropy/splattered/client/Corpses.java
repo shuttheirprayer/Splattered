@@ -1,9 +1,8 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.Splattered;
-import com.misanthropy.splattered.client.ShaderPackCompat;
 import com.misanthropy.splattered.BloodType;
 import com.misanthropy.splattered.BloodTypes;
+import com.misanthropy.splattered.Splattered;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
@@ -34,13 +33,10 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
-import org.joml.Vector4f;
+import org.joml.*;
 import org.slf4j.Logger;
 
+import java.lang.Math;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;

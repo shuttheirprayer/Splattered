@@ -1,7 +1,7 @@
 package com.misanthropy.splattered.client;
 
-import com.misanthropy.splattered.Splattered;
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.Splattered;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
