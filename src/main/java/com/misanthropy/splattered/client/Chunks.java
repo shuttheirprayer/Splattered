@@ -1,6 +1,7 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.SplatteredConfig;
 import com.misanthropy.splattered.Splattered;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
@@ -108,6 +109,7 @@ public final class Chunks {
     }
 
     static void burst(ClientLevel level, Vec3 at, Vec3 dir, int n, float power, float scale, BloodType type, RandomSource random) {
+        if (!SplatteredConfig.GIBS.get()) return;
         if (ShaderPackCompat.reducedVisuals()) n = (n + 1) / 2;
         for (int k = 0; k < n; k++) {
             Vec3 v = GoreFx.cone(dir.scale(0.45).add(0.0, 0.8, 0.0), 0.9F, random).scale((0.16 + 0.26 * random.nextDouble()) * (0.7 + 0.3 * Math.min(power, 2.5F)));
@@ -153,7 +155,7 @@ public final class Chunks {
         AXIS_Y[i] = (float) axis.y;
         AXIS_Z[i] = (float) axis.z;
         AGE[i] = 0;
-        LIFE[i] = (short) (300 + random.nextInt(120));
+        LIFE[i] = (short) Math.min(300 + random.nextInt(120), SplatteredConfig.GIB_LIFETIME.get() * 20);
         TYPE[i] = (byte) type.ordinal();
         EVERY[i] = 1;
         REST[i] = false;
@@ -169,6 +171,16 @@ public final class Chunks {
     private static int light(ClientLevel level, BloodType type, double x, double y, double z) {
         if (type.glow) return LightTexture.FULL_BRIGHT;
         return LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
+    }
+
+    public static void wipe(double x, double y, double z, double radius) {
+        double reach = radius * radius;
+        for (int i = count - 1; i >= 0; i--) {
+            double dx = X[i] - x;
+            double dy = Y[i] - y;
+            double dz = Z[i] - z;
+            if (dx * dx + dy * dy + dz * dz <= reach) remove(i);
+        }
     }
 
     private static void remove(int i) {

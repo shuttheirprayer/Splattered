@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 @Mod.EventBusSubscriber(modid = Splattered.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GoreNetwork {
 
-    private static final String PROTOCOL_VERSION = "2";
+    private static final String PROTOCOL_VERSION = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore"),
@@ -33,11 +33,38 @@ public final class GoreNetwork {
 
     @SubscribeEvent
     public static void onSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> CHANNEL.messageBuilder(S2CGore.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                .decoder(S2CGore::new)
-                .encoder(S2CGore::toBytes)
-                .consumerMainThread(S2CGore::handle)
-                .add());
+        event.enqueueWork(() -> {
+            CHANNEL.messageBuilder(S2CGore.class, 0, NetworkDirection.PLAY_TO_CLIENT)
+                    .decoder(S2CGore::new)
+                    .encoder(S2CGore::toBytes)
+                    .consumerMainThread(S2CGore::handle)
+                    .add();
+            CHANNEL.messageBuilder(S2CWipe.class, 1, NetworkDirection.PLAY_TO_CLIENT)
+                    .decoder(S2CWipe::new)
+                    .encoder(S2CWipe::toBytes)
+                    .consumerMainThread(S2CWipe::handle)
+                    .add();
+        });
+    }
+
+    public record S2CWipe(double x, double y, double z, float radius) {
+
+        public S2CWipe(@NonNull FriendlyByteBuf buf) {
+            this(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat());
+        }
+
+        public void toBytes(@NonNull FriendlyByteBuf buf) {
+            buf.writeDouble(this.x);
+            buf.writeDouble(this.y);
+            buf.writeDouble(this.z);
+            buf.writeFloat(this.radius);
+        }
+
+        public void handle(@NonNull Supplier<NetworkEvent.Context> supplier) {
+            NetworkEvent.Context context = supplier.get();
+            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> GoreFx.onWipe(this)));
+            context.setPacketHandled(true);
+        }
     }
 
     public record S2CGore(int entity, double x, double y, double z, float ox, float oy, float oz, byte dx, byte dy, byte dz, float amount, byte flags, int seed) {

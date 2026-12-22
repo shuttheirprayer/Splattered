@@ -1,6 +1,7 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.SplatteredConfig;
 import com.misanthropy.splattered.Splattered;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.logging.LogUtils;
@@ -38,7 +39,8 @@ public final class Stains {
     private static final int AGED_PER_TICK = 16;
     private static final int UPLOADS_PER_FRAME = 32;
     private static final double VIEW = 48.0;
-    private static final int[] STAGES = {0, 1200, 2400, 3600, 6000, 6300, 6600, 6900, 7200};
+    private static final int[] DEFAULT_STAGES = {0, 1200, 2400, 3600, 6000, 6300, 6600, 6900, 7200};
+    private static final int[] STAGES = DEFAULT_STAGES.clone();
     private static final float[] FADE = {1.0F, 1.0F, 1.0F, 1.0F, 0.8F, 0.6F, 0.4F, 0.22F};
     private static final int GONE = STAGES.length - 1;
 
@@ -406,6 +408,11 @@ public final class Stains {
             return;
         }
         if (mc.isPaused()) return;
+        int lifetime = SplatteredConfig.STAIN_LIFETIME.get() * 20;
+        if (lifetime != STAGES[GONE]) {
+            for (int i = 1; i <= GONE; i++) STAGES[i] = DEFAULT_STAGES[i] * lifetime / DEFAULT_STAGES[GONE];
+            for (Face face : ORDER) face.next = clock;
+        }
         clock++;
         long start = System.nanoTime();
         try {
@@ -736,6 +743,35 @@ public final class Stains {
         int dir = Direction.UP.get3DDataValue();
         blob(level, bx, by, bz, dir, plane, s + fx * 1.6F, t + fz * 1.6F, 2.0F, 1.5F, fx, fz, strength, type, RandomSource.create(BlockPos.asLong(bx, by, bz) ^ (long) (s * 31 + t)));
         blob(level, bx, by, bz, dir, plane, s - fx * 2.6F, t - fz * 2.6F, 1.7F, 1.0F, fx, fz, strength - 10, type, RandomSource.create(BlockPos.asLong(bx, by, bz) ^ (long) (t * 17 + s)));
+    }
+
+    public static void washAt(BlockPos at) {
+        if (FACES.isEmpty()) return;
+        long here = at.asLong();
+        for (Direction side : Direction.values()) {
+            int dir = side.get3DDataValue();
+            long behind = BlockPos.offset(here, -side.getStepX(), -side.getStepY(), -side.getStepZ());
+            for (int plane = 0; plane <= RES; plane++) {
+                killAt(here, dir, plane);
+                killAt(behind, dir, plane);
+            }
+        }
+    }
+
+    public static void wipe(double x, double y, double z, double radius) {
+        if (FACES.isEmpty()) return;
+        double reach = (radius + 0.5) * (radius + 0.5);
+        for (Face face : ORDER.toArray(new Face[0])) {
+            double dx = BlockPos.getX(face.pos) + 0.5 - x;
+            double dy = BlockPos.getY(face.pos) + 0.5 - y;
+            double dz = BlockPos.getZ(face.pos) + 0.5 - z;
+            if (dx * dx + dy * dy + dz * dz <= reach) kill(face);
+        }
+    }
+
+    private static void killAt(long pos, int dir, int plane) {
+        Face face = FACES.get(key(pos, dir, plane));
+        if (face != null && face.pos == pos && face.dir == dir && face.plane == plane) kill(face);
     }
 
     static void clear() {

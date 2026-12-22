@@ -118,6 +118,11 @@ public final class GoreFx {
         emit(level, null, at, dir, amount, (byte) 0, type, 1.0F, RANDOM);
     }
 
+    public static void onWipe(GoreNetwork.S2CWipe packet) {
+        Stains.wipe(packet.x(), packet.y(), packet.z(), packet.radius());
+        Chunks.wipe(packet.x(), packet.y(), packet.z(), packet.radius());
+    }
+
     public static void onPacket(GoreNetwork.S2CGore packet) {
         try {
             ClientLevel level = Minecraft.getInstance().level;
@@ -162,12 +167,13 @@ public final class GoreFx {
         }
         LivingEntity body = !mild && kill && entity instanceof LivingEntity living && !(entity instanceof Player) ? living : null;
         boolean obliterate = body != null && heavy && bulk <= 2.2F;
+        boolean gibs = SplatteredConfig.GIBS.get();
         if (obliterate) {
-            Corpses.request(body, d, 1.6F);
+            if (gibs) Corpses.request(body, d, 1.6F);
             obliterate(level, center, d, power, bulk, type, random);
             return;
         }
-        if (body != null) Corpses.request(body, d, burst ? 1.3F : 1.0F);
+        if (gibs && body != null) Corpses.request(body, d, burst ? 1.3F : 1.0F);
         if (burst) GoreSounds.BURST.play(level, center.x, center.y, center.z, 0.9F, 0.9F + 0.15F * random.nextFloat());
         if (heavy) Mist.puff(level, at, d, 3 + random.nextInt(4), 0.3F + 0.1F * Mth.sqrt(bulk), 0.1F, type, random);
         if (burst) Mist.puff(level, center, d, 8 + Math.round(bulk * 4.0F), 0.45F * Mth.sqrt(bulk), 0.16F, type, random);

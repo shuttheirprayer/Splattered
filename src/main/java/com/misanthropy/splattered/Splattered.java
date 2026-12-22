@@ -17,6 +17,7 @@ public class Splattered {
     public Splattered() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, SplatteredConfig.SPEC);
         FMLJavaModLoadingContext.get().getModEventBus().addListener((ModConfigEvent event) -> BloodTypes.clearCache());
+        SplatteredItems.register(FMLJavaModLoadingContext.get().getModEventBus());
     }
 
     public static TimeHook time() {

@@ -1,6 +1,7 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.BloodType;
+import com.misanthropy.splattered.SplatteredConfig;
 import com.misanthropy.splattered.BloodTypes;
 import com.misanthropy.splattered.Splattered;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -436,7 +437,7 @@ public final class Corpses {
             gib.vy = (float) ((0.1F + 0.2F * RANDOM.nextFloat()) * force + Math.max(0.0, dir.y) * 0.15);
             gib.vz = (float) (dir.z * kick + oz * 0.17F * force + RANDOM.nextGaussian() * 0.04);
             gib.spin.set((float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian()).normalize().mul(0.25F + 0.4F * RANDOM.nextFloat());
-            gib.life = 200 + RANDOM.nextInt(60);
+            gib.life = Math.min(200 + RANDOM.nextInt(60), SplatteredConfig.GIB_LIFETIME.get() * 20);
             gib.light = light(level, gib, body.type);
         }
         if (client == null || !body.type.bleeds()) return;
