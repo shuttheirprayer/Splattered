@@ -1,16 +1,16 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.Splattered;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -41,15 +41,15 @@ enum GoreSounds {
     }
 
     private static SoundEvent own(String path) {
-        return SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, path));
+        return SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(Splattered.MOD_ID, path));
     }
 
     private SoundEvent pick(RandomSource random) {
         if (this.found == null) {
             this.found = Arrays.stream(this.ids)
-                    .map(ResourceLocation::tryParse)
-                    .filter(id -> id != null && ForgeRegistries.SOUND_EVENTS.containsKey(id))
-                    .map(ForgeRegistries.SOUND_EVENTS::getValue)
+                    .map(Identifier::tryParse)
+                    .filter(id -> id != null && BuiltInRegistries.SOUND_EVENT.containsKey(id))
+                    .map(BuiltInRegistries.SOUND_EVENT::getValue)
                     .toList();
         }
         return this.found.isEmpty() ? this.fallback : this.found.get(random.nextInt(this.found.size()));
@@ -58,7 +58,7 @@ enum GoreSounds {
     void play(ClientLevel level, double x, double y, double z, float volume, float pitch) {
         Minecraft mc = Minecraft.getInstance();
         Camera camera = mc.gameRenderer.getMainCamera();
-        if (!camera.isInitialized() || camera.getPosition().distanceToSqr(x, y, z) > RANGE * RANGE) return;
+        if (!camera.isInitialized() || camera.position().distanceToSqr(x, y, z) > RANGE * RANGE) return;
         if (this == SPLAT || this == DRIP_HEAVY || this == DRIP_LIGHT) {
             long now = Util.getMillis() / 1000L;
             if (now != second) {
@@ -68,6 +68,6 @@ enum GoreSounds {
             }
             if (this == SPLAT ? ++splats > SPLATS_PER_SECOND : ++drips > DRIPS_PER_SECOND) return;
         }
-        level.playLocalSound(x, y, z, pick(level.random), SoundSource.NEUTRAL, volume, pitch, false);
+        level.playLocalSound(x, y, z, pick(level.getRandom()), SoundSource.NEUTRAL, volume, pitch, false);
     }
 }

@@ -1,5 +1,6 @@
 package com.misanthropy.splattered.client;
 
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import com.misanthropy.splattered.BloodType;
 import com.misanthropy.splattered.BloodTypes;
 import com.misanthropy.splattered.Splattered;
@@ -7,22 +8,19 @@ import com.misanthropy.splattered.SplatteredConfig;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
-import net.minecraft.Util;
+import net.minecraft.util.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 import java.io.InputStream;
@@ -34,54 +32,51 @@ import java.util.concurrent.CompletableFuture;
 public final class Wounds {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final ResourceLocation STEVE = ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
-    private static final ResourceLocation[] FAILED = new ResourceLocation[0];
-    private static final ResourceLocation[] PENDING = new ResourceLocation[0];
-    private static final Map<ResourceLocation, ResourceLocation[][]> CACHE = new HashMap<>();
-    private static final ResourceLocation[][] PLAYER = new ResourceLocation[BloodType.ALL.length][];
+    private static final Identifier STEVE = Identifier.withDefaultNamespace("textures/entity/player/wide/steve.png");
+    private static final Identifier[] FAILED = new Identifier[0];
+    private static final Identifier[] PENDING = new Identifier[0];
+    private static final Map<Identifier, Identifier[][]> CACHE = new HashMap<>();
+    private static final Identifier[][] PLAYER = new Identifier[BloodType.ALL.length][];
     private static final double RANGE = 32.0;
     private static long lastBuild;
 
     private Wounds() {
     }
 
-    static final class Layer<T extends LivingEntity, M extends EntityModel<T>> extends RenderLayer<T, M> {
-
-        Layer(RenderLayerParent<T, M> parent) {
-            super(parent);
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public static void submit(LivingEntityRenderer renderer, LivingEntityRenderState state, PoseStack stack, SubmitNodeCollector output) {
+        if (!SplatteredConfig.ENABLED.get()) return;
+        int id = ((GoreLayers) state).splattered$id();
+        boolean capture = Corpses.pending(id);
+        if (!capture && (state.isInvisible || SplatteredConfig.MILD.get() || state.distanceToCameraSq > RANGE * RANGE)) return;
+        if (!(Minecraft.getInstance().level.getEntity(id) instanceof LivingEntity entity)) return;
+        EntityModel model = renderer.getModel();
+        boolean player = model instanceof PlayerModel;
+        if (capture) {
+            model.setupAnim(state);
+            Corpses.capture(entity, model, stack, renderer.getTextureLocation(state), player);
         }
-
-        @Override
-        public void render(PoseStack stack, MultiBufferSource buffers, int light, T entity, float limbSwing, float limbAmount, float partial, float age, float netHead, float pitch) {
-            if (!SplatteredConfig.ENABLED.get()) return;
-            M model = this.getParentModel();
-            boolean player = model instanceof PlayerModel<?>;
-            if (Corpses.pending(entity.getId())) Corpses.capture(entity, model, stack, this.getTextureLocation(entity), player);
-            if (entity.isInvisible() || SplatteredConfig.MILD.get()) return;
-            float max = entity.getMaxHealth();
-            float health = entity.getHealth();
-            if (max <= 0.0F || health >= max * 0.92F) return;
-            Vec3 cam = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-            if (entity.distanceToSqr(cam) > RANGE * RANGE) return;
-            BloodType type = BloodTypes.of(entity);
-            if (!type.stains()) return;
-            int level = Mth.clamp((int) ((1.0F - health / max) * 4.0F - 0.3F), 0, 3);
-            ResourceLocation wound = texture(this.getTextureLocation(entity), type, level, player);
-            if (wound == null) return;
-            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), light, LivingEntityRenderer.getOverlayCoords(entity, 0.0F), 1.0F, 1.0F, 1.0F, 1.0F);
-        }
+        if (state.isInvisible || SplatteredConfig.MILD.get() || state.distanceToCameraSq > RANGE * RANGE) return;
+        float max = entity.getMaxHealth();
+        float health = entity.getHealth();
+        if (max <= 0.0F || health >= max * 0.92F) return;
+        BloodType type = BloodTypes.of(entity);
+        if (!type.stains()) return;
+        int level = Mth.clamp((int) ((1.0F - health / max) * 4.0F - 0.3F), 0, 3);
+        Identifier wound = texture(renderer.getTextureLocation(state), type, level, player);
+        if (wound != null) output.submitModel(model, state, stack, RenderTypes.entityCutout(wound), state.lightCoords, LivingEntityRenderer.getOverlayCoords(state, 0.0F), 0, null);
     }
 
-    static ResourceLocation texture(ResourceLocation base, BloodType type, int level, boolean player) {
-        ResourceLocation[][] byType = player ? PLAYER : CACHE.computeIfAbsent(base, k -> new ResourceLocation[BloodType.ALL.length][]);
+    static Identifier texture(Identifier base, BloodType type, int level, boolean player) {
+        Identifier[][] byType = player ? PLAYER : CACHE.computeIfAbsent(base, k -> new Identifier[BloodType.ALL.length][]);
         int slot = type.ordinal();
-        ResourceLocation[] built = byType[slot];
+        Identifier[] built = byType[slot];
         if (built == null) {
             long now = Util.getMillis();
             if (now - lastBuild < 20L) return null;
             lastBuild = now;
             byType[slot] = PENDING;
-            ResourceLocation source = player ? STEVE : base;
+            Identifier source = player ? STEVE : base;
             String key = (player ? "player" : base.toString()) + "#" + slot;
             CompletableFuture.supplyAsync(() -> paint(source, type, player, key), Util.backgroundExecutor())
                     .thenAcceptAsync(images -> byType[slot] = register(source, type, images), Minecraft.getInstance());
@@ -90,19 +85,19 @@ public final class Wounds {
         return built.length == 0 ? null : built[Mth.clamp(level, 0, built.length - 1)];
     }
 
-    private static ResourceLocation[] register(ResourceLocation base, BloodType type, NativeImage[] images) {
+    private static Identifier[] register(Identifier base, BloodType type, NativeImage[] images) {
         if (images == null) return FAILED;
-        ResourceLocation[] out = new ResourceLocation[images.length];
+        Identifier[] out = new Identifier[images.length];
         String path = "wounds/" + base.getNamespace() + "/" + base.getPath().replace(".png", "") + "_" + type.ordinal();
         for (int k = 0; k < images.length; k++) {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, path + "_" + k);
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(images[k]));
+            Identifier id = Identifier.fromNamespaceAndPath(Splattered.MOD_ID, path + "_" + k);
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, images[k]));
             out[k] = id;
         }
         return out;
     }
 
-    private static NativeImage[] paint(ResourceLocation base, BloodType type, boolean player, String key) {
+    private static NativeImage[] paint(Identifier base, BloodType type, boolean player, String key) {
         NativeImage source;
         try {
             Optional<Resource> resource = Minecraft.getInstance().getResourceManager().getResource(base);
@@ -122,7 +117,7 @@ public final class Wounds {
             int open = 0;
             for (int y = 0; y < h; y++) {
                 for (int x = 0; x < w; x++) {
-                    boolean solid = (source.getPixelRGBA(x, y) >>> 24) > 127;
+                    boolean solid = (source.getPixel(x, y) >>> 24) > 127;
                     if (player && outer(x, y, w, h)) solid = false;
                     mask[y * w + x] = solid;
                     if (solid) open++;
@@ -187,8 +182,8 @@ public final class Wounds {
 
     private static void set(NativeImage image, boolean[] mask, int w, int h, int x, int y, int color, boolean over) {
         if (x < 0 || y < 0 || x >= w || y >= h || !mask[y * w + x]) return;
-        if (!over && (image.getPixelRGBA(x, y) >>> 24) != 0) return;
-        image.setPixelRGBA(x, y, color);
+        if (!over && (image.getPixel(x, y) >>> 24) != 0) return;
+        image.setPixelABGR(x, y, color);
     }
 
     private static void gash(NativeImage image, boolean[] mask, int w, int h, int cx, int cy, float scale, int[] shades, RandomSource random) {
