@@ -10,7 +10,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 public class WetRagItem extends Item {
 
@@ -25,16 +25,16 @@ public class WetRagItem extends Item {
         Level level = context.getLevel();
         Player player = context.getPlayer();
         Vec3 at = context.getClickLocation();
-        level.playSound(player, context.getClickedPos(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.8F, 0.7F + level.random.nextFloat() * 0.2F);
+        level.playSound(player, context.getClickedPos(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.8F, 0.7F + level.getRandom().nextFloat() * 0.2F);
         level.playSound(player, context.getClickedPos(), SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 0.18F, 1.5F);
         if (level instanceof ServerLevel serverLevel) {
-            GoreNetwork.CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(() -> serverLevel.getChunkAt(context.getClickedPos())),
+            PacketDistributor.sendToPlayersTrackingChunk(serverLevel, net.minecraft.world.level.ChunkPos.containing(context.getClickedPos()),
                     new GoreNetwork.S2CWipe(at.x, at.y, at.z, RADIUS));
             if (player != null) {
-                context.getItemInHand().hurtAndBreak(1, player, broken -> broken.broadcastBreakEvent(context.getHand()));
-                player.getCooldowns().addCooldown(this, 6);
+                context.getItemInHand().hurtAndBreak(1, player, context.getHand().asEquipmentSlot());
+                player.getCooldowns().addCooldown(context.getItemInHand(), 6);
             }
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 }
