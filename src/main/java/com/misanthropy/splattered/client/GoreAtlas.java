@@ -1,16 +1,18 @@
 package com.misanthropy.splattered.client;
 
+import net.minecraft.client.renderer.rendertype.RenderSetup;
+import net.minecraft.client.renderer.RenderPipelines;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.platform.BlendFactor;
+import com.mojang.blaze3d.pipeline.*;
 import com.misanthropy.splattered.Splattered;
-import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 public final class GoreAtlas {
@@ -28,13 +30,14 @@ public final class GoreAtlas {
     static final int SLOTS = 2048;
     static final float TEXEL = 1.0F / SIZE;
 
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore_atlas");
-    private static final ResourceLocation SOAK_ID = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore_soak");
+    private static final Identifier ID = Identifier.fromNamespaceAndPath(Splattered.MOD_ID, "gore_atlas");
+    private static final Identifier SOAK_ID = Identifier.fromNamespaceAndPath(Splattered.MOD_ID, "gore_soak");
     private static final int[][] MEAT = {
             {158, 40, 44}, {124, 18, 24}, {92, 10, 16}, {58, 5, 10}, {36, 2, 6},
             {206, 184, 142}, {176, 146, 104}, {214, 204, 180}, {172, 160, 134}
     };
 
+    private static final NativeImage TILE_BUFFER = new NativeImage(TILE, TILE, false);
     private static DynamicTexture texture;
     private static DynamicTexture soak;
     private static RenderType type;
@@ -66,10 +69,13 @@ public final class GoreAtlas {
     static void upload(int tile) {
         int x = tileX(tile);
         int y = tileY(tile);
-        texture.bind();
-        texture.getPixels().upload(0, x, y, x, y, TILE, TILE, false, false);
-        soak.bind();
-        soak.getPixels().upload(0, x, y, x, y, TILE, TILE, false, false);
+        uploadTile(texture, x, y);
+        uploadTile(soak, x, y);
+    }
+
+    private static void uploadTile(DynamicTexture atlas, int x, int y) {
+        atlas.getPixels().copyRect(TILE_BUFFER, x, y, 0, 0, TILE, TILE, false, false);
+        RenderSystem.getDevice().createCommandEncoder().writeToTexture(atlas.getTexture(), TILE_BUFFER, 0, 0, x, y);
     }
 
     static int tileX(int tile) {
@@ -118,55 +124,30 @@ public final class GoreAtlas {
         float c = (TILE - 1) * 0.5F;
         for (int y = 0; y < TILE; y++) {
             for (int x = 0; x < TILE; x++) {
-                image.setPixelRGBA(tileX(WHITE) + x, tileY(WHITE) + y, 0xFFFFFFFF);
+                image.setPixelABGR(tileX(WHITE) + x, tileY(WHITE) + y, 0xFFFFFFFF);
                 float dx = (x - c) / (c + 0.5F);
                 float dy = (y - c) / (c + 0.5F);
                 float r2 = dx * dx + dy * dy;
                 float soft = r2 >= 1.0F ? 0.0F : (1.0F - r2) * Mth.sqrt(1.0F - r2);
-                image.setPixelRGBA(tileX(MIST) + x, tileY(MIST) + y, abgr(new int[]{255, 255, 255}, 1.0F, soft * (0.7F + 0.3F * hash(x / 3, y / 3, 23))));
+                image.setPixelABGR(tileX(MIST) + x, tileY(MIST) + y, abgr(new int[]{255, 255, 255}, 1.0F, soft * (0.7F + 0.3F * hash(x / 3, y / 3, 23))));
                 for (int kind = MUSCLE; kind <= BONE; kind++) {
                     float shade = 0.92F + 0.16F * hash(x, y, kind);
-                    image.setPixelRGBA(tileX(kind) + x, tileY(kind) + y, abgr(meat(kind, x, y), shade, 1.0F));
+                    image.setPixelABGR(tileX(kind) + x, tileY(kind) + y, abgr(meat(kind, x, y), shade, 1.0F));
                 }
             }
         }
-        texture = new DynamicTexture(image);
+        texture = new DynamicTexture(ID::toString, image);
         NativeImage soaked = new NativeImage(SIZE, SIZE, true);
         soaked.fillRect(0, 0, SIZE, SIZE, 0);
-        soak = new DynamicTexture(soaked);
+        soak = new DynamicTexture(SOAK_ID::toString, soaked);
         Minecraft.getInstance().getTextureManager().register(ID, texture);
         Minecraft.getInstance().getTextureManager().register(SOAK_ID, soak);
-        type = RenderType.entityTranslucentCull(ID);
-        soakType = Types.soak(SOAK_ID);
-    }
-
-    private static final class Types extends RenderType {
-
-        private static final TransparencyStateShard MULTIPLY = new TransparencyStateShard("splattered_gore_multiply", () -> {
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(
-                    GlStateManager.SourceFactor.DST_COLOR,
-                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                    GlStateManager.SourceFactor.ZERO,
-                    GlStateManager.DestFactor.ONE);
-        }, () -> {
-            RenderSystem.disableBlend();
-            RenderSystem.defaultBlendFunc();
-        });
-
-        private Types(String name, VertexFormat format, VertexFormat.Mode mode, int size, boolean crumbling, boolean sort, Runnable setup, Runnable clear) {
-            super(name, format, mode, size, crumbling, sort, setup, clear);
-        }
-
-        static RenderType soak(ResourceLocation texture) {
-            return create("splattered_gore_soak", DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 1 << 16, false, false,
-                    CompositeState.builder()
-                            .setShaderState(RenderStateShard.POSITION_COLOR_TEX_SHADER)
-                            .setTextureState(new TextureStateShard(texture, false, false))
-                            .setTransparencyState(MULTIPLY)
-                            .setCullState(RenderStateShard.CULL)
-                            .setWriteMaskState(RenderStateShard.COLOR_WRITE)
-                            .createCompositeState(false));
-        }
+        type = RenderTypes.entityTranslucent(ID);
+        RenderPipeline multiply = RenderPipeline.builder(RenderPipelines.GUI_TEXTURED_SNIPPET)
+                .withLocation(SOAK_ID)
+                .withColorTargetState(new ColorTargetState(new BlendFunction(BlendFactor.DST_COLOR, BlendFactor.ONE_MINUS_SRC_ALPHA, BlendFactor.ZERO, BlendFactor.ONE)))
+                .withDepthStencilState(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false))
+                .build();
+        soakType = RenderType.create("splattered_soak", RenderSetup.builder(multiply).withTexture("Sampler0", SOAK_ID).createRenderSetup());
     }
 }

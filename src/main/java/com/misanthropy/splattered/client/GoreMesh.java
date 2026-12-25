@@ -1,17 +1,6 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.SplatteredConfig;
-import com.mojang.blaze3d.platform.Lighting;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -26,12 +15,9 @@ public final class GoreMesh {
     private static final Matrix4f IDENTITY = new Matrix4f();
     private static final Matrix3f IDENTITY_NORMAL = new Matrix3f();
     private static final Matrix4f VIEW = new Matrix4f();
-    private static final BufferBuilder BUILDER = new BufferBuilder(1 << 16);
+    private static final Batch MAIN = new Batch();
+    private static final Batch SOAK = new Batch();
 
-    private static VertexBuffer main;
-    private static VertexBuffer soak;
-    private static boolean mainEmpty = true;
-    private static boolean soakEmpty = true;
     private static int stainVersion = Integer.MIN_VALUE;
     private static long chunkSignature = Long.MIN_VALUE;
     private static boolean soakWanted;
@@ -54,7 +40,7 @@ public final class GoreMesh {
         double dz = cam.z - oz;
         boolean moved = dx * dx + dy * dy + dz * dz > MARGIN * MARGIN;
         boolean shaderPack = ShaderPackCompat.isShaderPackActive();
-        if (!moved && Stains.version == stainVersion && signature == chunkSignature && soakWanted == withSoak && builtForShaders == shaderPack && main != null) {
+        if (!moved && Stains.version == stainVersion && signature == chunkSignature && soakWanted == withSoak && builtForShaders == shaderPack) {
             return;
         }
         builtForShaders = shaderPack;
@@ -64,87 +50,54 @@ public final class GoreMesh {
         ox = Math.floor(cam.x);
         oy = Math.floor(cam.y);
         oz = Math.floor(cam.z);
-        if (main == null) {
-            main = new VertexBuffer(VertexBuffer.Usage.STATIC);
-            soak = new VertexBuffer(VertexBuffer.Usage.STATIC);
-        }
-        float sx = (float) (cam.x - ox);
-        float sy = (float) (cam.y - oy);
-        float sz = (float) (cam.z - oz);
-        BUILDER.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.NEW_ENTITY);
-        GoreVerts.begin(BUILDER, false);
-        if (!Stains.isEmpty()) {
-            Stains.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam, false);
-        }
-        Chunks.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam);
-        GoreVerts.end();
-        BUILDER.setQuadSorting(VertexSorting.byDistance(sx, sy, sz));
-        mainEmpty = upload(main, BUILDER.endOrDiscardIfEmpty());
-        soakEmpty = true;
-        if (withSoak && !Stains.isEmpty()) {
-            BUILDER.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
-            GoreVerts.begin(BUILDER, true);
-            Stains.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam, true);
-            GoreVerts.end();
-            soakEmpty = upload(soak, BUILDER.endOrDiscardIfEmpty());
+        MAIN.size = SOAK.size = 0;
+        try {
+            GoreVerts.cache = MAIN;
+            if (!Stains.isEmpty()) Stains.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam, false);
+            Chunks.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam);
+            GoreVerts.cache = SOAK;
+            if (withSoak && !Stains.isEmpty()) Stains.drawStatic(IDENTITY, IDENTITY_NORMAL, ox, oy, oz, cam, true);
+        } finally {
+            GoreVerts.cache = null;
         }
     }
 
-    private static boolean upload(VertexBuffer buffer, BufferBuilder.RenderedBuffer rendered) {
-        if (rendered == null) {
-            return true;
+    static final class Batch {
+        int[] data = new int[0];
+        int size;
+
+        void add(float x, float y, float z, int color, float u, float v, int light, int normal) {
+            if (size == data.length) data = java.util.Arrays.copyOf(data, Math.max(1024, size * 2));
+            data[size++] = Float.floatToRawIntBits(x);
+            data[size++] = Float.floatToRawIntBits(y);
+            data[size++] = Float.floatToRawIntBits(z);
+            data[size++] = color;
+            data[size++] = Float.floatToRawIntBits(u);
+            data[size++] = Float.floatToRawIntBits(v);
+            data[size++] = light;
+            data[size++] = normal;
         }
-        buffer.bind();
-        buffer.upload(rendered);
-        VertexBuffer.unbind();
-        return false;
     }
 
-    static void drawSoak(RenderType type, Matrix4f pose, Matrix4f projection, Vec3 cam) {
-        if (soakEmpty || soak == null) {
-            return;
-        }
-        draw(soak, type, pose, projection, cam, false);
-    }
-
-    static void drawMain(RenderType type, Matrix4f pose, Matrix4f projection, Vec3 cam) {
-        if (mainEmpty || main == null) {
-            return;
-        }
-        draw(main, type, pose, projection, cam, true);
-    }
-
-    private static void draw(VertexBuffer buffer, RenderType type, Matrix4f pose, Matrix4f projection, Vec3 cam, boolean lit) {
-        type.setupRenderState();
-        ShaderInstance shader = RenderSystem.getShader();
-        if (shader != null) {
-            VIEW.set(pose).translate((float) (ox - cam.x), (float) (oy - cam.y), (float) (oz - cam.z));
-            if (lit) {
-                lights(IDENTITY);
-            }
-            buffer.bind();
-            buffer.drawWithShader(VIEW, projection, shader);
-            VertexBuffer.unbind();
-            if (lit) {
-                lights(pose);
-            }
-        }
-        type.clearRenderState();
-    }
-
-    private static void lights(Matrix4f matrix) {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level != null && level.effects().constantAmbientLight()) {
-            Lighting.setupNetherLevel(matrix);
-        } else {
-            Lighting.setupLevel(matrix);
+    static void draw(Matrix4f pose, Vec3 cam, boolean soak) {
+        Batch batch = soak ? SOAK : MAIN;
+        int[] data = batch.data;
+        VIEW.set(pose).translate((float) (ox - cam.x), (float) (oy - cam.y), (float) (oz - cam.z));
+        for (int i = 0; i < batch.size; i += 8) {
+            float x = Float.intBitsToFloat(data[i]);
+            float y = Float.intBitsToFloat(data[i + 1]);
+            float z = Float.intBitsToFloat(data[i + 2]);
+            float u = Float.intBitsToFloat(data[i + 4]);
+            float v = Float.intBitsToFloat(data[i + 5]);
+            if (soak) GoreVerts.putSoak(VIEW, x, y, z, u, v);
+            else GoreVerts.put(VIEW, x, y, z, data[i + 3], u, v, data[i + 6], data[i + 7]);
         }
     }
 
     static void clear() {
         stainVersion = Integer.MIN_VALUE;
         chunkSignature = Long.MIN_VALUE;
-        mainEmpty = true;
-        soakEmpty = true;
+        MAIN.size = SOAK.size = 0;
+        MAIN.data = SOAK.data = new int[0];
     }
 }
