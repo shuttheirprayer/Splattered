@@ -10,7 +10,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
@@ -41,15 +41,15 @@ enum GoreSounds {
     }
 
     private static SoundEvent own(String path) {
-        return SoundEvent.createVariableRangeEvent(ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, path));
+        return SoundEvent.createVariableRangeEvent(new ResourceLocation(Splattered.MOD_ID, path));
     }
 
     private SoundEvent pick(RandomSource random) {
         if (this.found == null) {
             this.found = Arrays.stream(this.ids)
                     .map(ResourceLocation::tryParse)
-                    .filter(id -> id != null && ForgeRegistries.SOUND_EVENTS.containsKey(id))
-                    .map(ForgeRegistries.SOUND_EVENTS::getValue)
+                    .filter(id -> id != null && BuiltInRegistries.SOUND_EVENT.containsKey(id))
+                    .map(BuiltInRegistries.SOUND_EVENT::get)
                     .toList();
         }
         return this.found.isEmpty() ? this.fallback : this.found.get(random.nextInt(this.found.size()));

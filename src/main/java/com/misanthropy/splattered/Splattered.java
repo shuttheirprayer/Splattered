@@ -1,23 +1,20 @@
 package com.misanthropy.splattered;
 
+import net.fabricmc.api.ModInitializer;
 import com.misanthropy.splattered.api.TimeHook;
-import net.minecraftforge.fml.ModLoadingContext;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.config.ModConfigEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
-@Mod(Splattered.MOD_ID)
-public class Splattered {
+public class Splattered implements ModInitializer {
     public static final String MOD_ID = "splattered";
 
     private static TimeHook time = new TimeHook() {
     };
 
-    public Splattered() {
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, SplatteredConfig.SPEC);
-        FMLJavaModLoadingContext.get().getModEventBus().addListener((ModConfigEvent event) -> BloodTypes.clearCache());
-        SplatteredItems.register(FMLJavaModLoadingContext.get().getModEventBus());
+    @Override
+    public void onInitialize() {
+        SplatteredItems.register();
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents.END_SERVER_TICK.register(server -> Gore.onServerTick());
+        net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> Gore.onDeath(entity));
+        net.fabricmc.fabric.api.event.lifecycle.v1.CommonLifecycleEvents.TAGS_LOADED.register((registries, client) -> BloodTypes.clearCache());
     }
 
     public static TimeHook time() {

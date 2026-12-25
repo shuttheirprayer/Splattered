@@ -34,7 +34,7 @@ import java.util.concurrent.CompletableFuture;
 public final class Wounds {
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final ResourceLocation STEVE = ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
+    private static final ResourceLocation STEVE = new ResourceLocation("textures/entity/player/wide/steve.png");
     private static final ResourceLocation[] FAILED = new ResourceLocation[0];
     private static final ResourceLocation[] PENDING = new ResourceLocation[0];
     private static final Map<ResourceLocation, ResourceLocation[][]> CACHE = new HashMap<>();
@@ -53,11 +53,11 @@ public final class Wounds {
 
         @Override
         public void render(PoseStack stack, MultiBufferSource buffers, int light, T entity, float limbSwing, float limbAmount, float partial, float age, float netHead, float pitch) {
-            if (!SplatteredConfig.ENABLED.get()) return;
+            if (!SplatteredConfig.current.enabled) return;
             M model = this.getParentModel();
             boolean player = model instanceof PlayerModel<?>;
             if (Corpses.pending(entity.getId())) Corpses.capture(entity, model, stack, this.getTextureLocation(entity), player);
-            if (entity.isInvisible() || SplatteredConfig.MILD.get()) return;
+            if (entity.isInvisible() || SplatteredConfig.current.mild) return;
             float max = entity.getMaxHealth();
             float health = entity.getHealth();
             if (max <= 0.0F || health >= max * 0.92F) return;
@@ -95,7 +95,7 @@ public final class Wounds {
         ResourceLocation[] out = new ResourceLocation[images.length];
         String path = "wounds/" + base.getNamespace() + "/" + base.getPath().replace(".png", "") + "_" + type.ordinal();
         for (int k = 0; k < images.length; k++) {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, path + "_" + k);
+            ResourceLocation id = new ResourceLocation(Splattered.MOD_ID, path + "_" + k);
             Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(images[k]));
             out[k] = id;
         }

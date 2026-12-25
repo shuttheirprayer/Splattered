@@ -11,18 +11,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID)
 public final class Gore {
 
     private static final double RANGE = 48.0;
@@ -78,12 +70,8 @@ public final class Gore {
                 || source.is(DamageTypes.SONIC_BOOM);
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDamage(LivingDamageEvent event) {
-        LivingEntity victim = event.getEntity();
-        float amount = event.getAmount();
-        if (event.isCanceled() || amount < 0.3F || victim.level().isClientSide) return;
-        DamageSource source = event.getSource();
+    public static void onDamage(LivingEntity victim, DamageSource source, float amount) {
+        if (amount < 0.3F || victim.level().isClientSide) return;
         if (bloodless(source) || !BloodTypes.of(victim).bleeds()) return;
         Vec3[] hit = locate(victim, source);
         Pending pending = merge(victim, hit[0], hit[1], amount);
@@ -94,19 +82,15 @@ public final class Gore {
         if (direct != null && direct != victim && !(direct instanceof Projectile) && direct == source.getEntity()) pending.flags |= GoreNetwork.S2CGore.MELEE;
     }
 
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDeath(LivingDeathEvent event) {
-        LivingEntity victim = event.getEntity();
-        if (event.isCanceled() || victim.level().isClientSide) return;
+    public static void onDeath(LivingEntity victim) {
         Pending pending = PENDING.get(victim);
         if (pending == null) return;
         pending.flags |= GoreNetwork.S2CGore.KILL;
         if (pending.overkill || (pending.flags & GoreNetwork.S2CGore.HEAVY) != 0) pending.flags |= GoreNetwork.S2CGore.BURST;
     }
 
-    @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || PENDING.isEmpty()) return;
+    public static void onServerTick() {
+        if (PENDING.isEmpty()) return;
         for (Map.Entry<LivingEntity, Pending> entry : PENDING.entrySet()) {
             send(entry.getKey(), entry.getValue());
         }
@@ -120,7 +104,7 @@ public final class Gore {
                 (float) (pending.at.x - victim.getX()), (float) (pending.at.y - victim.getY()), (float) (pending.at.z - victim.getZ()),
                 pack(dir.x), pack(dir.y), pack(dir.z), pending.amount, pending.flags, level.random.nextInt());
         for (ServerPlayer viewer : level.players()) {
-            if (viewer.distanceToSqr(pending.at) < RANGE * RANGE) GoreNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), packet);
+            if (viewer.distanceToSqr(pending.at) < RANGE * RANGE) packet.send(viewer);
         }
     }
 

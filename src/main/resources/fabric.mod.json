@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "splattered",
+  "name": "Splattered",
+  "version": "${version}",
+  "authors": ["Misanthropy"],
+  "description": "Blood, gibs and stains for every hit.",
+  "license": "All Rights Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.misanthropy.splattered.Splattered"],
+    "client": ["com.misanthropy.splattered.client.SplatteredClient"]
+  },
+  "mixins": ["splattered.mixins.json"],
+  "accessWidener": "splattered.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "fabric-api": "*",
+    "minecraft": "1.20.1",
+    "java": ">=17"
+  }
+}

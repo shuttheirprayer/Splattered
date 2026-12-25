@@ -6,7 +6,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.fml.ModList;
+import net.fabricmc.loader.api.FabricLoader;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
@@ -15,7 +15,7 @@ public final class GoreVerts {
     public static boolean fast = true;
     public static boolean cull = true;
 
-    private static final boolean AVAILABLE = ModList.get().isLoaded("embeddium");
+    private static final boolean AVAILABLE = FabricLoader.getInstance().isModLoaded("sodium");
     private static final float NORM = 1.0F / 127.0F;
 
     private static VertexConsumer out;

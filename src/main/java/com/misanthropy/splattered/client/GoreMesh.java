@@ -44,7 +44,7 @@ public final class GoreMesh {
     }
 
     static boolean active() {
-        return enabled && (!SplatteredConfig.SPEC.isLoaded() || SplatteredConfig.CACHED_GORE.get()) && (shaders || !ShaderPackCompat.isShaderPackActive());
+        return enabled && SplatteredConfig.current.cachedGore && (shaders || !ShaderPackCompat.isShaderPackActive());
     }
 
     static void prepare(Vec3 cam, boolean withSoak) {

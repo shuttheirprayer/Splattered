@@ -1,5 +1,6 @@
 package com.misanthropy.splattered.client;
 
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import com.misanthropy.splattered.*;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -24,12 +25,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
@@ -38,7 +33,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class GoreFx {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -114,7 +108,7 @@ public final class GoreFx {
 
     public static void spray(Vec3 at, Vec3 dir, float amount, BloodType type) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || !SplatteredConfig.ENABLED.get() || !type.bleeds() || far(at)) return;
+        if (level == null || !SplatteredConfig.current.enabled || !type.bleeds() || far(at)) return;
         emit(level, null, at, dir, amount, (byte) 0, type, 1.0F, RANDOM);
     }
 
@@ -126,7 +120,7 @@ public final class GoreFx {
     public static void onPacket(GoreNetwork.S2CGore packet) {
         try {
             ClientLevel level = Minecraft.getInstance().level;
-            if (level == null || !SplatteredConfig.ENABLED.get()) return;
+            if (level == null || !SplatteredConfig.current.enabled) return;
             Entity entity = level.getEntity(packet.entity());
             if (entity == null) return;
             BloodType type = BloodTypes.of(entity);
@@ -154,7 +148,7 @@ public final class GoreFx {
     private static void emit(ClientLevel level, Entity entity, Vec3 at, Vec3 dir, float amount, byte flags, BloodType type, float bulk, RandomSource random) {
         boolean heavy = (flags & GoreNetwork.S2CGore.HEAVY) != 0;
         boolean kill = (flags & GoreNetwork.S2CGore.KILL) != 0;
-        boolean mild = SplatteredConfig.MILD.get();
+        boolean mild = SplatteredConfig.current.mild;
         boolean burst = !mild && (flags & GoreNetwork.S2CGore.BURST) != 0;
         boolean melee = (flags & GoreNetwork.S2CGore.MELEE) != 0;
         Vec3 d = dir.lengthSqr() < 1.0E-6 ? new Vec3(0.0, 1.0, 0.0) : dir.normalize();
@@ -167,7 +161,7 @@ public final class GoreFx {
         }
         LivingEntity body = !mild && kill && entity instanceof LivingEntity living && !(entity instanceof Player) ? living : null;
         boolean obliterate = body != null && heavy && bulk <= 2.2F;
-        boolean gibs = SplatteredConfig.GIBS.get();
+        boolean gibs = SplatteredConfig.current.gibs;
         if (obliterate) {
             if (gibs) Corpses.request(body, d, 1.6F);
             obliterate(level, center, d, power, bulk, type, random);
@@ -264,7 +258,7 @@ public final class GoreFx {
         tx /= tl;
         ty /= tl;
         tz /= tl;
-        int n = Math.max(5, Math.round(Mth.clamp(8.0F + amount * 1.6F + random.nextInt(5), 8.0F, 24.0F) * type.amount * (ShaderPackCompat.reducedVisuals() ? 0.6F : 1.0F) * (SplatteredConfig.MILD.get() ? 0.4F : 1.0F)));
+        int n = Math.max(5, Math.round(Mth.clamp(8.0F + amount * 1.6F + random.nextInt(5), 8.0F, 24.0F) * type.amount * (ShaderPackCompat.reducedVisuals() ? 0.6F : 1.0F) * (SplatteredConfig.current.mild ? 0.4F : 1.0F)));
         double base = 0.24 * Math.exp(random.nextGaussian() * 0.18);
         double arc = 0.6 + random.nextDouble() * 0.7;
         double skew = (random.nextDouble() - 0.5) * 0.4;
@@ -435,9 +429,8 @@ public final class GoreFx {
         return eye.distanceToSqr(at) > CULL * CULL;
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || count == 0 && STREAMS.isEmpty()) return;
+    public static void onClientTick() {
+        if (count == 0 && STREAMS.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -628,9 +621,8 @@ public final class GoreFx {
             Direction.NORTH.get3DDataValue(), Direction.SOUTH.get3DDataValue()
     };
 
-    @SubscribeEvent
-    public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES || !SplatteredConfig.ENABLED.get() || count == 0 && Stains.isEmpty() && Chunks.isEmpty() && Mist.isEmpty() && Corpses.isEmpty() || shadowPass()) return;
+    public static void onRender(WorldRenderContext event) {
+        if (!SplatteredConfig.current.enabled || count == 0 && Stains.isEmpty() && Chunks.isEmpty() && Mist.isEmpty() && Corpses.isEmpty() || shadowPass()) return;
         long start = System.nanoTime();
         try {
             draw(event);
@@ -641,18 +633,18 @@ public final class GoreFx {
         }
     }
 
-    private static void draw(RenderLevelStageEvent event) {
-        GoreVerts.frame(event.getFrustum(), event.getCamera().getPosition());
+    private static void draw(WorldRenderContext event) {
+        GoreVerts.frame(event.frustum(), event.camera().getPosition());
         boolean retained = GoreMesh.active();
-        Vec3 eye = event.getCamera().getPosition();
+        Vec3 eye = event.camera().getPosition();
         if (retained) {
             GoreMesh.prepare(eye, !Stains.isEmpty() && !ShaderPackCompat.isShaderPackActive());
         }
         if (!Stains.isEmpty() && !ShaderPackCompat.isShaderPackActive()) {
             RenderType soak = GoreAtlas.soakType();
-            PoseStack.Pose base = event.getPoseStack().last();
+            PoseStack.Pose base = event.matrixStack().last();
             if (retained) {
-                GoreMesh.drawSoak(soak, base.pose(), event.getProjectionMatrix(), eye);
+                GoreMesh.drawSoak(soak, event.matrixStack().last().pose(), event.projectionMatrix(), eye);
             } else {
                 GoreVerts.begin(BUFFERS.getBuffer(soak), true);
                 Stains.draw(base.pose(), base.normal(), eye, true);
@@ -661,20 +653,20 @@ public final class GoreFx {
             }
         }
         if (!Corpses.isEmpty()) {
-            Corpses.draw(BUFFERS, event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+            Corpses.draw(BUFFERS, event.matrixStack(), event.camera().getPosition(), event.tickDelta());
             BUFFERS.endBatch();
         }
         RenderType type = GoreAtlas.type();
         if (retained) {
-            GoreMesh.drawMain(type, event.getPoseStack().last().pose(), event.getProjectionMatrix(), eye);
+            GoreMesh.drawMain(type, event.matrixStack().last().pose(), event.projectionMatrix(), eye);
         }
         GoreVerts.begin(BUFFERS.getBuffer(type), false);
-        PoseStack.Pose pose = event.getPoseStack().last();
+        PoseStack.Pose pose = event.matrixStack().last();
         Matrix4f matrix = pose.pose();
         Matrix3f normal = pose.normal();
-        Camera camera = event.getCamera();
+        Camera camera = event.camera();
         Vec3 cam = camera.getPosition();
-        float partial = event.getPartialTick();
+        float partial = event.tickDelta();
         float u = GoreAtlas.u(GoreAtlas.WHITE, 8.0F);
         float v = GoreAtlas.v(GoreAtlas.WHITE, 8.0F);
         float leftX = camera.getLeftVector().x();
@@ -794,8 +786,7 @@ public final class GoreFx {
         Corpses.clear();
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         clear();
     }
 }

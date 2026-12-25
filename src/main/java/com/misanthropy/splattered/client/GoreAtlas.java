@@ -28,8 +28,8 @@ public final class GoreAtlas {
     static final int SLOTS = 2048;
     static final float TEXEL = 1.0F / SIZE;
 
-    private static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore_atlas");
-    private static final ResourceLocation SOAK_ID = ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore_soak");
+    private static final ResourceLocation ID = new ResourceLocation(Splattered.MOD_ID, "gore_atlas");
+    private static final ResourceLocation SOAK_ID = new ResourceLocation(Splattered.MOD_ID, "gore_soak");
     private static final int[][] MEAT = {
             {158, 40, 44}, {124, 18, 24}, {92, 10, 16}, {58, 5, 10}, {36, 2, 6},
             {206, 184, 142}, {176, 146, 104}, {214, 204, 180}, {172, 160, 134}
