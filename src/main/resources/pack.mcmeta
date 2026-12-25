@@ -1,6 +1,1 @@
-{
-  "pack": {
-    "description": "splattered resources",
-    "pack_format": 15
-  }
-}
+{"pack":{"description":"Splattered","min_format":97,"max_format":121}}

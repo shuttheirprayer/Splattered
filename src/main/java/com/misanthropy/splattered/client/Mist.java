@@ -5,21 +5,14 @@ import com.misanthropy.splattered.Splattered;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Mist {
 
     private static final int CAP = 160;
@@ -80,7 +73,7 @@ public final class Mist {
             EVERY[i] = 1;
             SHADE[i] = 0.55F + 0.35F * random.nextFloat();
             WATER[i] = false;
-            LIGHT[i] = type.glow ? LightTexture.FULL_BRIGHT : LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(X[i]), Mth.floor(Y[i]), Mth.floor(Z[i])));
+            LIGHT[i] = type.glow ? LightCoordsUtil.FULL_BRIGHT : LightCoordsUtil.getLightCoords(level, GoreFx.CURSOR.set(Mth.floor(X[i]), Mth.floor(Y[i]), Mth.floor(Z[i])));
         }
     }
 
@@ -103,7 +96,7 @@ public final class Mist {
         EVERY[i] = 1;
         SHADE[i] = 0.45F + 0.3F * random.nextFloat();
         WATER[i] = true;
-        LIGHT[i] = type.glow ? LightTexture.FULL_BRIGHT : LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
+        LIGHT[i] = type.glow ? LightCoordsUtil.FULL_BRIGHT : LightCoordsUtil.getLightCoords(level, GoreFx.CURSOR.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
     }
 
     private static int slot() {
@@ -137,9 +130,8 @@ public final class Mist {
         WATER[i] = WATER[last];
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || count == 0) return;
+    public static void onClientTick() {
+        if (count == 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             count = 0;
@@ -173,13 +165,13 @@ public final class Mist {
 
     static void draw(Matrix4f matrix, Matrix3f normal, Camera camera, float partial) {
         if (count == 0) return;
-        Vec3 cam = camera.getPosition();
+        Vec3 cam = camera.position();
         float u0 = GoreAtlas.u(GoreAtlas.MIST, 0.0F);
         float v0 = GoreAtlas.v(GoreAtlas.MIST, 0.0F);
         float u1 = GoreAtlas.u(GoreAtlas.MIST, GoreAtlas.TILE);
         float v1 = GoreAtlas.v(GoreAtlas.MIST, GoreAtlas.TILE);
-        Vector3f left = camera.getLeftVector();
-        Vector3f up = camera.getUpVector();
+        var left = camera.leftVector();
+        var up = camera.upVector();
         for (int i = 0; i < count; i++) {
             float t = Splattered.time().partial(EVERY[i], partial);
             float x = (float) (Mth.lerp(t, PX[i], X[i]) - cam.x);
@@ -212,8 +204,7 @@ public final class Mist {
         return count;
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         count = 0;
         cursor = 0;
     }

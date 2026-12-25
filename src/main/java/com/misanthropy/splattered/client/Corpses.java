@@ -13,39 +13,26 @@ import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.HierarchicalModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import org.joml.*;
 import org.slf4j.Logger;
 
 import java.lang.Math;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Corpses {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -59,9 +46,6 @@ public final class Corpses {
     private static final Int2ObjectOpenHashMap<Request> PENDING = new Int2ObjectOpenHashMap<>();
     private static final IntOpenHashSet HIDDEN = new IntOpenHashSet();
     private static final List<Body> BODIES = new ArrayList<>();
-    private static final Map<Class<?>, Field[]> FIELDS = new IdentityHashMap<>();
-    private static final Matrix4f VIEW_INV = new Matrix4f();
-    private static final Matrix3f VIEW_INV_N = new Matrix3f();
     private static final Matrix4f POSE = new Matrix4f();
     private static final Matrix3f NORMAL = new Matrix3f();
     private static final Quaternionf ROT = new Quaternionf();
@@ -69,16 +53,7 @@ public final class Corpses {
     private static final Vector3f FACE_N = new Vector3f();
     private static final RandomSource RANDOM = RandomSource.create();
 
-    private static Field cubesField;
-    private static Field childrenField;
-    private static Field polygonsField;
-    private static Field verticesField;
-    private static Field posField;
-    private static Field uField;
-    private static Field vField;
-    private static boolean broken;
     private static Vec3 viewCam = Vec3.ZERO;
-    private static boolean viewValid;
     private static int gibs;
 
     private Corpses() {
@@ -92,13 +67,13 @@ public final class Corpses {
 
     private static final class Body {
         final RenderType skin;
-        final ResourceLocation texture;
+        final Identifier texture;
         final BloodType type;
         final boolean player;
         final List<Gib> parts = new ArrayList<>();
         int sounds;
 
-        Body(RenderType skin, ResourceLocation texture, BloodType type, boolean player) {
+        Body(RenderType skin, Identifier texture, BloodType type, boolean player) {
             this.skin = skin;
             this.texture = texture;
             this.type = type;
@@ -160,50 +135,21 @@ public final class Corpses {
         return gibs;
     }
 
-    @SubscribeEvent
-    public static void onStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || PENDING.isEmpty()) return;
-        VIEW_INV.set(event.getPoseStack().last().pose()).invert();
-        VIEW_INV_N.set(event.getPoseStack().last().normal()).invert();
-        viewCam = event.getCamera().getPosition();
-        viewValid = true;
-    }
-
-    private static boolean reflect() {
-        if (broken) return false;
-        if (cubesField != null) return true;
-        try {
-            cubesField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104212_");
-            childrenField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104213_");
-            polygonsField = ObfuscationReflectionHelper.findField(ModelPart.Cube.class, "f_104341_");
-            Class<?> polygon = polygonsField.getType().getComponentType();
-            verticesField = ObfuscationReflectionHelper.findField(polygon, "f_104359_");
-            Class<?> vertex = verticesField.getType().getComponentType();
-            posField = ObfuscationReflectionHelper.findField(vertex, "f_104371_");
-            uField = ObfuscationReflectionHelper.findField(vertex, "f_104372_");
-            vField = ObfuscationReflectionHelper.findField(vertex, "f_104373_");
-            return true;
-        } catch (RuntimeException e) {
-            LOGGER.warn("Gore gibs disabled, model fields not found", e);
-            broken = true;
-            return false;
-        }
-    }
-
-    static void capture(LivingEntity entity, EntityModel<?> model, PoseStack stack, ResourceLocation texture, boolean player) {
+    static void capture(LivingEntity entity, EntityModel<?> model, PoseStack stack, Identifier texture, boolean player) {
         if (GoreFx.shadowPass()) return;
         Request request = PENDING.remove(entity.getId());
         if (request == null) return;
-        if (!viewValid || !reflect() || !shatterBody(entity, model, stack, texture, player, request)) fallback(entity, request);
+        viewCam = Minecraft.getInstance().gameRenderer.mainCamera().position();
+        if (!shatterBody(entity, model, stack, texture, player, request)) fallback(entity, request);
     }
 
-    private static boolean shatterBody(LivingEntity entity, EntityModel<?> model, PoseStack stack, ResourceLocation texture, boolean player, Request request) {
+    private static boolean shatterBody(LivingEntity entity, EntityModel<?> model, PoseStack stack, Identifier texture, boolean player, Request request) {
         try {
             List<Cube> cubes = new ArrayList<>();
             PoseStack walk = new PoseStack();
-            walk.last().pose().set(VIEW_INV).mul(stack.last().pose());
-            walk.last().normal().set(VIEW_INV_N).mul(stack.last().normal());
-            for (ModelPart root : roots(model)) collect(root, walk, cubes);
+            walk.last().pose().set(stack.last().pose());
+            walk.last().normal().set(stack.last().normal());
+            collect(model.root(), walk, cubes);
             if (cubes.isEmpty()) return false;
             BloodType type = BloodTypes.of(entity);
             Body body = new Body(model.renderType(texture), texture, type, player);
@@ -220,7 +166,7 @@ public final class Corpses {
             gibs += body.parts.size();
             HIDDEN.add(entity.getId());
             return true;
-        } catch (RuntimeException | ReflectiveOperationException e) {
+        } catch (RuntimeException e) {
             LOGGER.debug("Gore gib capture failed for {}", entity, e);
             return false;
         }
@@ -237,54 +183,16 @@ public final class Corpses {
         HIDDEN.add(entity.getId());
     }
 
-    private static List<ModelPart> roots(EntityModel<?> model) throws IllegalAccessException {
-        if (model instanceof HierarchicalModel<?> hierarchical) return List.of(hierarchical.root());
-        List<ModelPart> found = new ArrayList<>();
-        for (Field field : fields(model.getClass())) {
-            if (field.get(model) instanceof ModelPart part && !found.contains(part)) found.add(part);
-        }
-        List<ModelPart> roots = new ArrayList<>();
-        for (ModelPart part : found) {
-            boolean inner = false;
-            for (ModelPart other : found) {
-                if (other != part && other.getAllParts().anyMatch(p -> p == part)) {
-                    inner = true;
-                    break;
-                }
-            }
-            if (!inner) roots.add(part);
-        }
-        return roots;
-    }
-
-    private static Field[] fields(Class<?> type) {
-        return FIELDS.computeIfAbsent(type, k -> {
-            List<Field> out = new ArrayList<>();
-            for (Class<?> c = k; c != null && c != Object.class; c = c.getSuperclass()) {
-                for (Field field : c.getDeclaredFields()) {
-                    if (Modifier.isStatic(field.getModifiers()) || field.getType() != ModelPart.class) continue;
-                    try {
-                        field.setAccessible(true);
-                        out.add(field);
-                    } catch (RuntimeException ignored) {
-                    }
-                }
-            }
-            return out.toArray(new Field[0]);
-        });
-    }
-
-    @SuppressWarnings("unchecked")
-    private static void collect(ModelPart part, PoseStack stack, List<Cube> out) throws IllegalAccessException {
+    private static void collect(ModelPart part, PoseStack stack, List<Cube> out) {
         if (!part.visible) return;
         stack.pushPose();
         part.translateAndRotate(stack);
         if (!part.skipDraw) {
-            for (ModelPart.Cube cube : (List<ModelPart.Cube>) cubesField.get(part)) {
+            for (ModelPart.Cube cube : ((com.misanthropy.splattered.mixin.client.PartAccess) (Object) part).splattered$cubes()) {
                 out.add(new Cube(new Matrix4f(stack.last().pose()), new Matrix3f(stack.last().normal()), cube));
             }
         }
-        for (ModelPart child : ((Map<String, ModelPart>) childrenField.get(part)).values()) collect(child, stack, out);
+        for (ModelPart child : ((com.misanthropy.splattered.mixin.client.PartAccess) (Object) part).splattered$children().values()) collect(child, stack, out);
         stack.popPose();
     }
 
@@ -304,26 +212,26 @@ public final class Corpses {
         return out;
     }
 
-    private static float[][] polygons(ModelPart.Cube cube) throws IllegalAccessException {
-        Object[] raw = (Object[]) polygonsField.get(cube);
+    private static float[][] polygons(ModelPart.Cube cube) {
+        var raw = cube.polygons;
         float[][] out = new float[raw.length][];
         for (int p = 0; p < raw.length; p++) {
-            Object[] vertices = (Object[]) verticesField.get(raw[p]);
+            var vertices = raw[p].vertices();
             float[] poly = new float[vertices.length * 5];
             for (int q = 0; q < vertices.length; q++) {
-                Vector3f pos = (Vector3f) posField.get(vertices[q]);
-                poly[q * 5] = pos.x;
-                poly[q * 5 + 1] = pos.y;
-                poly[q * 5 + 2] = pos.z;
-                poly[q * 5 + 3] = uField.getFloat(vertices[q]);
-                poly[q * 5 + 4] = vField.getFloat(vertices[q]);
+                var pos = vertices[q];
+                poly[q * 5] = pos.x();
+                poly[q * 5 + 1] = pos.y();
+                poly[q * 5 + 2] = pos.z();
+                poly[q * 5 + 3] = pos.u();
+                poly[q * 5 + 4] = pos.v();
             }
             out[p] = poly;
         }
         return out;
     }
 
-    private static void shatter(Cube rec, float cell, Body body) throws IllegalAccessException {
+    private static void shatter(Cube rec, float cell, Body body) {
         float[][] polygons = polygons(rec.cube);
         if (polygons.length == 0) return;
         float[] lo = {Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE};
@@ -437,7 +345,7 @@ public final class Corpses {
             gib.vy = (float) ((0.1F + 0.2F * RANDOM.nextFloat()) * force + Math.max(0.0, dir.y) * 0.15);
             gib.vz = (float) (dir.z * kick + oz * 0.17F * force + RANDOM.nextGaussian() * 0.04);
             gib.spin.set((float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian()).normalize().mul(0.25F + 0.4F * RANDOM.nextFloat());
-            gib.life = Math.min(200 + RANDOM.nextInt(60), SplatteredConfig.GIB_LIFETIME.get() * 20);
+            gib.life = Math.min(200 + RANDOM.nextInt(60), SplatteredConfig.current.gibLifetimeSeconds * 20);
             gib.light = light(level, gib, body.type);
         }
         if (client == null || !body.type.bleeds()) return;
@@ -453,13 +361,11 @@ public final class Corpses {
     }
 
     private static int light(Level level, Gib gib, BloodType type) {
-        if (type.glow) return LightTexture.FULL_BRIGHT;
-        return LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(gib.x), Mth.floor(gib.y), Mth.floor(gib.z)));
+        if (type.glow) return LightCoordsUtil.FULL_BRIGHT;
+        return LightCoordsUtil.getLightCoords(level, GoreFx.CURSOR.set(Mth.floor(gib.x), Mth.floor(gib.y), Mth.floor(gib.z)));
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick() {
         if (PENDING.isEmpty() && HIDDEN.isEmpty() && BODIES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
@@ -637,24 +543,19 @@ public final class Corpses {
         }
     }
 
-    static void draw(MultiBufferSource.BufferSource buffers, PoseStack stack, Vec3 cam, float partial) {
-        Matrix4f base = stack.last().pose();
-        Matrix3f baseNormal = stack.last().normal();
+    static void draw(SubmitNodeCollector output, PoseStack stack, Vec3 cam, float partial) {
         for (Body body : BODIES) {
-            GoreVerts.begin(buffers.getBuffer(body.skin), false);
-            for (Gib gib : body.parts) {
-                if (!place(gib, base, baseNormal, cam, partial)) continue;
-                for (int f = 0; f < 6; f++) if (gib.outer[f]) face(gib, f, -1, 0.0F, 0.0F, 0.0F, true);
-            }
-            GoreVerts.end();
-            ResourceLocation wound = body.type.stains() ? Wounds.texture(body.texture, body.type, 3, body.player) : null;
-            if (wound == null) continue;
-            GoreVerts.begin(buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), false);
-            for (Gib gib : body.parts) {
-                if (!place(gib, base, baseNormal, cam, partial)) continue;
-                for (int f = 0; f < 6; f++) if (gib.outer[f]) face(gib, f, -1, 0.0F, 0.0F, 0.0F, true);
-            }
-            GoreVerts.end();
+            SubmitNodeCollector.CustomGeometryRenderer skin = (pose, buffer) -> {
+                GoreVerts.begin(buffer, false);
+                for (Gib gib : body.parts) {
+                    if (!place(gib, pose.pose(), pose.normal(), cam, partial)) continue;
+                    for (int f = 0; f < 6; f++) if (gib.outer[f]) face(gib, f, -1, 0.0F, 0.0F, 0.0F, true);
+                }
+                GoreVerts.end();
+            };
+            output.submitCustomGeometry(stack, body.skin, skin);
+            Identifier wound = body.type.stains() ? Wounds.texture(body.texture, body.type, 3, body.player) : null;
+            if (wound != null) output.submitCustomGeometry(stack, RenderTypes.entityCutout(wound), skin);
         }
     }
 
@@ -687,8 +588,7 @@ public final class Corpses {
         gibs = 0;
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         clear();
     }
 }
