@@ -4,13 +4,13 @@ import com.misanthropy.splattered.Splattered;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.world.entity.EntityType;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.minecraft.core.registries.BuiltInRegistries;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class GoreLayers {
 
     private GoreLayers() {
@@ -19,16 +19,16 @@ public final class GoreLayers {
     @SubscribeEvent
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static void onAddLayers(EntityRenderersEvent.AddLayers event) {
-        for (EntityType<?> type : ForgeRegistries.ENTITY_TYPES.getValues()) {
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             EntityRenderer<?> renderer;
             try {
-                renderer = event.getEntityRenderer(type);
+                renderer = event.getRenderer(type);
             } catch (RuntimeException e) {
                 continue;
             }
             if (renderer instanceof LivingEntityRenderer living) living.addLayer(new Wounds.Layer(living));
         }
-        for (String skin : event.getSkins()) {
+        for (var skin : event.getSkins()) {
             EntityRenderer<?> renderer = event.getSkin(skin);
             if (renderer instanceof LivingEntityRenderer living) living.addLayer(new Wounds.Layer(living));
         }

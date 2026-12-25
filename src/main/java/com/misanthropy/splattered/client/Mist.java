@@ -10,16 +10,16 @@ import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Mist {
 
     private static final int CAP = 160;
@@ -138,8 +138,8 @@ public final class Mist {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || count == 0) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
+        if (count == 0) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             count = 0;

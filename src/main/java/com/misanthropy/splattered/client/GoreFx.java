@@ -1,7 +1,7 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.*;
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Camera;
@@ -24,12 +24,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
@@ -38,7 +38,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class GoreFx {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -73,7 +73,7 @@ public final class GoreFx {
     private static final int[] LIGHT = new int[CAP];
     private static final float[][] RGB = new float[BloodType.ALL.length][];
     private static final List<Stream> STREAMS = new ArrayList<>();
-    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new BufferBuilder(1 << 16));
+    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(1 << 16));
     static final BlockPos.MutableBlockPos CURSOR = new BlockPos.MutableBlockPos();
     private static final RandomSource RANDOM = RandomSource.create();
     static final double[] HIT = new double[4];
@@ -436,8 +436,8 @@ public final class GoreFx {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || count == 0 && STREAMS.isEmpty()) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
+        if (count == 0 && STREAMS.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -652,7 +652,7 @@ public final class GoreFx {
             RenderType soak = GoreAtlas.soakType();
             PoseStack.Pose base = event.getPoseStack().last();
             if (retained) {
-                GoreMesh.drawSoak(soak, base.pose(), event.getProjectionMatrix(), eye);
+                GoreMesh.drawSoak(soak, event.getModelViewMatrix(), event.getProjectionMatrix(), eye);
             } else {
                 GoreVerts.begin(BUFFERS.getBuffer(soak), true);
                 Stains.draw(base.pose(), base.normal(), eye, true);
@@ -661,12 +661,12 @@ public final class GoreFx {
             }
         }
         if (!Corpses.isEmpty()) {
-            Corpses.draw(BUFFERS, event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick());
+            Corpses.draw(BUFFERS, event.getPoseStack(), event.getCamera().getPosition(), event.getPartialTick().getGameTimeDeltaPartialTick(false));
             BUFFERS.endBatch();
         }
         RenderType type = GoreAtlas.type();
         if (retained) {
-            GoreMesh.drawMain(type, event.getPoseStack().last().pose(), event.getProjectionMatrix(), eye);
+            GoreMesh.drawMain(type, event.getModelViewMatrix(), event.getProjectionMatrix(), eye);
         }
         GoreVerts.begin(BUFFERS.getBuffer(type), false);
         PoseStack.Pose pose = event.getPoseStack().last();
@@ -674,7 +674,7 @@ public final class GoreFx {
         Matrix3f normal = pose.normal();
         Camera camera = event.getCamera();
         Vec3 cam = camera.getPosition();
-        float partial = event.getPartialTick();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         float u = GoreAtlas.u(GoreAtlas.WHITE, 8.0F);
         float v = GoreAtlas.v(GoreAtlas.WHITE, 8.0F);
         float leftX = camera.getLeftVector().x();

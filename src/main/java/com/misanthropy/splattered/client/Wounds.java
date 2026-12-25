@@ -68,7 +68,7 @@ public final class Wounds {
             int level = Mth.clamp((int) ((1.0F - health / max) * 4.0F - 0.3F), 0, 3);
             ResourceLocation wound = texture(this.getTextureLocation(entity), type, level, player);
             if (wound == null) return;
-            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), light, LivingEntityRenderer.getOverlayCoords(entity, 0.0F), 1.0F, 1.0F, 1.0F, 1.0F);
+            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), light, LivingEntityRenderer.getOverlayCoords(entity, 0.0F));
         }
     }
 

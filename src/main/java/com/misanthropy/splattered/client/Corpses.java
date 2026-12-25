@@ -27,13 +27,13 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import org.joml.*;
 import org.slf4j.Logger;
 
@@ -45,7 +45,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Corpses {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -173,15 +173,15 @@ public final class Corpses {
         if (broken) return false;
         if (cubesField != null) return true;
         try {
-            cubesField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104212_");
-            childrenField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104213_");
-            polygonsField = ObfuscationReflectionHelper.findField(ModelPart.Cube.class, "f_104341_");
+            cubesField = ObfuscationReflectionHelper.findField(ModelPart.class, "cubes");
+            childrenField = ObfuscationReflectionHelper.findField(ModelPart.class, "children");
+            polygonsField = ObfuscationReflectionHelper.findField(ModelPart.Cube.class, "polygons");
             Class<?> polygon = polygonsField.getType().getComponentType();
-            verticesField = ObfuscationReflectionHelper.findField(polygon, "f_104359_");
+            verticesField = ObfuscationReflectionHelper.findField(polygon, "vertices");
             Class<?> vertex = verticesField.getType().getComponentType();
-            posField = ObfuscationReflectionHelper.findField(vertex, "f_104371_");
-            uField = ObfuscationReflectionHelper.findField(vertex, "f_104372_");
-            vField = ObfuscationReflectionHelper.findField(vertex, "f_104373_");
+            posField = ObfuscationReflectionHelper.findField(vertex, "pos");
+            uField = ObfuscationReflectionHelper.findField(vertex, "u");
+            vField = ObfuscationReflectionHelper.findField(vertex, "v");
             return true;
         } catch (RuntimeException e) {
             LOGGER.warn("Gore gibs disabled, model fields not found", e);
@@ -458,8 +458,7 @@ public final class Corpses {
     }
 
     @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         if (PENDING.isEmpty() && HIDDEN.isEmpty() && BODIES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;

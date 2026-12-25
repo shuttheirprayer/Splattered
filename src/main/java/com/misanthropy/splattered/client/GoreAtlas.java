@@ -159,9 +159,9 @@ public final class GoreAtlas {
         }
 
         static RenderType soak(ResourceLocation texture) {
-            return create("splattered_gore_soak", DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 1 << 16, false, false,
+            return create("splattered_gore_soak", DefaultVertexFormat.POSITION_TEX_COLOR, VertexFormat.Mode.QUADS, 1 << 16, false, false,
                     CompositeState.builder()
-                            .setShaderState(RenderStateShard.POSITION_COLOR_TEX_SHADER)
+                            .setShaderState(new ShaderStateShard(net.minecraft.client.renderer.GameRenderer::getPositionTexColorShader))
                             .setTextureState(new TextureStateShard(texture, false, false))
                             .setTransparencyState(MULTIPLY)
                             .setCullState(RenderStateShard.CULL)

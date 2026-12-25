@@ -6,6 +6,6 @@
     { "item": "minecraft:water_bucket" }
   ],
   "result": {
-    "item": "splattered:wet_rag"
+    "id": "splattered:wet_rag"
   }
 }
