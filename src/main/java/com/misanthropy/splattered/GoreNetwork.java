@@ -1,53 +1,29 @@
 package com.misanthropy.splattered;
 
-import com.misanthropy.splattered.client.GoreFx;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
-import net.minecraftforge.network.NetworkDirection;
-import net.minecraftforge.network.NetworkEvent;
-import net.minecraftforge.network.NetworkRegistry;
-import net.minecraftforge.network.simple.SimpleChannel;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import org.jspecify.annotations.NonNull;
 
-import java.util.function.Supplier;
-
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GoreNetwork {
-
-    private static final String PROTOCOL_VERSION = "3";
-
-    public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore"),
-            () -> PROTOCOL_VERSION,
-            PROTOCOL_VERSION::equals,
-            PROTOCOL_VERSION::equals
-    );
 
     private GoreNetwork() {
     }
 
-    @SubscribeEvent
-    public static void onSetup(FMLCommonSetupEvent event) {
-        event.enqueueWork(() -> {
-            CHANNEL.messageBuilder(S2CGore.class, 0, NetworkDirection.PLAY_TO_CLIENT)
-                    .decoder(S2CGore::new)
-                    .encoder(S2CGore::toBytes)
-                    .consumerMainThread(S2CGore::handle)
-                    .add();
-            CHANNEL.messageBuilder(S2CWipe.class, 1, NetworkDirection.PLAY_TO_CLIENT)
-                    .decoder(S2CWipe::new)
-                    .encoder(S2CWipe::toBytes)
-                    .consumerMainThread(S2CWipe::handle)
-                    .add();
-        });
+    static void register() {
+        PayloadTypeRegistry.playS2C().register(S2CGore.TYPE, StreamCodec.ofMember(S2CGore::toBytes, S2CGore::new));
+        PayloadTypeRegistry.playS2C().register(S2CWipe.TYPE, StreamCodec.ofMember(S2CWipe::toBytes, S2CWipe::new));
     }
 
-    public record S2CWipe(double x, double y, double z, float radius) {
+    public record S2CWipe(double x, double y, double z, float radius) implements CustomPacketPayload {
+        public static final Type<S2CWipe> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "wipe"));
+
+        @Override
+        public Type<S2CWipe> type() {
+            return TYPE;
+        }
 
         public S2CWipe(@NonNull FriendlyByteBuf buf) {
             this(buf.readDouble(), buf.readDouble(), buf.readDouble(), buf.readFloat());
@@ -59,15 +35,15 @@ public final class GoreNetwork {
             buf.writeDouble(this.z);
             buf.writeFloat(this.radius);
         }
-
-        public void handle(@NonNull Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> GoreFx.onWipe(this)));
-            context.setPacketHandled(true);
-        }
     }
 
-    public record S2CGore(int entity, double x, double y, double z, float ox, float oy, float oz, byte dx, byte dy, byte dz, float amount, byte flags, int seed) {
+    public record S2CGore(int entity, double x, double y, double z, float ox, float oy, float oz, byte dx, byte dy, byte dz, float amount, byte flags, int seed) implements CustomPacketPayload {
+        public static final Type<S2CGore> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Splattered.MOD_ID, "gore"));
+
+        @Override
+        public Type<S2CGore> type() {
+            return TYPE;
+        }
 
         public static final byte HEAVY = 1;
         public static final byte KILL = 2;
@@ -92,12 +68,6 @@ public final class GoreNetwork {
             buf.writeFloat(this.amount);
             buf.writeByte(this.flags);
             buf.writeInt(this.seed);
-        }
-
-        public void handle(@NonNull Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> GoreFx.onPacket(this)));
-            context.setPacketHandled(true);
         }
     }
 }

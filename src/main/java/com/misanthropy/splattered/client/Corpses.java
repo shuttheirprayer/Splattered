@@ -1,5 +1,6 @@
 package com.misanthropy.splattered.client;
 
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import com.misanthropy.splattered.BloodType;
 import com.misanthropy.splattered.SplatteredConfig;
 import com.misanthropy.splattered.BloodTypes;
@@ -27,13 +28,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.util.ObfuscationReflectionHelper;
 import org.joml.*;
 import org.slf4j.Logger;
 
@@ -45,7 +39,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Corpses {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -69,14 +62,6 @@ public final class Corpses {
     private static final Vector3f FACE_N = new Vector3f();
     private static final RandomSource RANDOM = RandomSource.create();
 
-    private static Field cubesField;
-    private static Field childrenField;
-    private static Field polygonsField;
-    private static Field verticesField;
-    private static Field posField;
-    private static Field uField;
-    private static Field vField;
-    private static boolean broken;
     private static Vec3 viewCam = Vec3.ZERO;
     private static boolean viewValid;
     private static int gibs;
@@ -160,41 +145,19 @@ public final class Corpses {
         return gibs;
     }
 
-    @SubscribeEvent
-    public static void onStage(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY || PENDING.isEmpty()) return;
-        VIEW_INV.set(event.getPoseStack().last().pose()).invert();
-        VIEW_INV_N.set(event.getPoseStack().last().normal()).invert();
-        viewCam = event.getCamera().getPosition();
+    public static void onStage(WorldRenderContext event) {
+        if (PENDING.isEmpty()) return;
+        VIEW_INV.identity();
+        VIEW_INV_N.identity();
+        viewCam = event.camera().getPosition();
         viewValid = true;
-    }
-
-    private static boolean reflect() {
-        if (broken) return false;
-        if (cubesField != null) return true;
-        try {
-            cubesField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104212_");
-            childrenField = ObfuscationReflectionHelper.findField(ModelPart.class, "f_104213_");
-            polygonsField = ObfuscationReflectionHelper.findField(ModelPart.Cube.class, "f_104341_");
-            Class<?> polygon = polygonsField.getType().getComponentType();
-            verticesField = ObfuscationReflectionHelper.findField(polygon, "f_104359_");
-            Class<?> vertex = verticesField.getType().getComponentType();
-            posField = ObfuscationReflectionHelper.findField(vertex, "f_104371_");
-            uField = ObfuscationReflectionHelper.findField(vertex, "f_104372_");
-            vField = ObfuscationReflectionHelper.findField(vertex, "f_104373_");
-            return true;
-        } catch (RuntimeException e) {
-            LOGGER.warn("Gore gibs disabled, model fields not found", e);
-            broken = true;
-            return false;
-        }
     }
 
     static void capture(LivingEntity entity, EntityModel<?> model, PoseStack stack, ResourceLocation texture, boolean player) {
         if (GoreFx.shadowPass()) return;
         Request request = PENDING.remove(entity.getId());
         if (request == null) return;
-        if (!viewValid || !reflect() || !shatterBody(entity, model, stack, texture, player, request)) fallback(entity, request);
+        if (!viewValid || !shatterBody(entity, model, stack, texture, player, request)) fallback(entity, request);
     }
 
     private static boolean shatterBody(LivingEntity entity, EntityModel<?> model, PoseStack stack, ResourceLocation texture, boolean player, Request request) {
@@ -274,17 +237,16 @@ public final class Corpses {
         });
     }
 
-    @SuppressWarnings("unchecked")
     private static void collect(ModelPart part, PoseStack stack, List<Cube> out) throws IllegalAccessException {
         if (!part.visible) return;
         stack.pushPose();
         part.translateAndRotate(stack);
         if (!part.skipDraw) {
-            for (ModelPart.Cube cube : (List<ModelPart.Cube>) cubesField.get(part)) {
+            for (ModelPart.Cube cube : part.cubes) {
                 out.add(new Cube(new Matrix4f(stack.last().pose()), new Matrix3f(stack.last().normal()), cube));
             }
         }
-        for (ModelPart child : ((Map<String, ModelPart>) childrenField.get(part)).values()) collect(child, stack, out);
+        for (ModelPart child : part.children.values()) collect(child, stack, out);
         stack.popPose();
     }
 
@@ -305,18 +267,18 @@ public final class Corpses {
     }
 
     private static float[][] polygons(ModelPart.Cube cube) throws IllegalAccessException {
-        Object[] raw = (Object[]) polygonsField.get(cube);
+        var raw = cube.polygons;
         float[][] out = new float[raw.length][];
         for (int p = 0; p < raw.length; p++) {
-            Object[] vertices = (Object[]) verticesField.get(raw[p]);
+            var vertices = raw[p].vertices;
             float[] poly = new float[vertices.length * 5];
             for (int q = 0; q < vertices.length; q++) {
-                Vector3f pos = (Vector3f) posField.get(vertices[q]);
+                Vector3f pos = vertices[q].pos;
                 poly[q * 5] = pos.x;
                 poly[q * 5 + 1] = pos.y;
                 poly[q * 5 + 2] = pos.z;
-                poly[q * 5 + 3] = uField.getFloat(vertices[q]);
-                poly[q * 5 + 4] = vField.getFloat(vertices[q]);
+                poly[q * 5 + 3] = vertices[q].u;
+                poly[q * 5 + 4] = vertices[q].v;
             }
             out[p] = poly;
         }
@@ -437,7 +399,7 @@ public final class Corpses {
             gib.vy = (float) ((0.1F + 0.2F * RANDOM.nextFloat()) * force + Math.max(0.0, dir.y) * 0.15);
             gib.vz = (float) (dir.z * kick + oz * 0.17F * force + RANDOM.nextGaussian() * 0.04);
             gib.spin.set((float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian(), (float) RANDOM.nextGaussian()).normalize().mul(0.25F + 0.4F * RANDOM.nextFloat());
-            gib.life = Math.min(200 + RANDOM.nextInt(60), SplatteredConfig.GIB_LIFETIME.get() * 20);
+            gib.life = Math.min(200 + RANDOM.nextInt(60), SplatteredConfig.current.gibLifetimeSeconds * 20);
             gib.light = light(level, gib, body.type);
         }
         if (client == null || !body.type.bleeds()) return;
@@ -457,9 +419,7 @@ public final class Corpses {
         return LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(gib.x), Mth.floor(gib.y), Mth.floor(gib.z)));
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick() {
         if (PENDING.isEmpty() && HIDDEN.isEmpty() && BODIES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
@@ -687,8 +647,7 @@ public final class Corpses {
         gibs = 0;
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         clear();
     }
 }

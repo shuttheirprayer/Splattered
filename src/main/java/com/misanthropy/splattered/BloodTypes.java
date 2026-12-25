@@ -6,19 +6,15 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.MobType;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.world.entity.player.Player;
-import net.minecraftforge.event.TagsUpdatedEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID)
 public final class BloodTypes {
 
     private static final Map<EntityType<?>, BloodType> CACHE = new ConcurrentHashMap<>();
@@ -60,13 +56,13 @@ public final class BloodTypes {
 
     private static BloodType resolve(Entity entity) {
         EntityType<?> type = entity.getType();
-        ResourceLocation id = ForgeRegistries.ENTITY_TYPES.getKey(type);
+        ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
         if (id != null && SplatteredConfig.blacklisted(id)) return BloodType.NONE;
         if (entity instanceof Player) return BloodType.RED;
         for (BloodType blood : BloodType.ALL) {
             if (type.is(TAGS[blood.ordinal()])) return blood;
         }
-        if (!(entity instanceof LivingEntity living)) return BloodType.NONE;
+        if (!(entity instanceof LivingEntity)) return BloodType.NONE;
         if (id != null) {
             String[] parts = id.getPath().split("[_/.]");
             for (Object[] row : WORDS) {
@@ -76,15 +72,9 @@ public final class BloodTypes {
                 }
             }
         }
-        MobType mob = living.getMobType();
-        if (mob == MobType.UNDEAD) return BloodType.ROTTEN;
-        if (mob == MobType.ARTHROPOD) return BloodType.ICHOR;
+        if (type.is(EntityTypeTags.UNDEAD)) return BloodType.ROTTEN;
+        if (type.is(EntityTypeTags.ARTHROPOD)) return BloodType.ICHOR;
         return BloodType.RED;
-    }
-
-    @SubscribeEvent
-    public static void onTags(TagsUpdatedEvent event) {
-        CACHE.clear();
     }
 
     static void clearCache() {

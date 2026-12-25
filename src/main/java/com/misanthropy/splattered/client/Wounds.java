@@ -53,11 +53,11 @@ public final class Wounds {
 
         @Override
         public void render(PoseStack stack, MultiBufferSource buffers, int light, T entity, float limbSwing, float limbAmount, float partial, float age, float netHead, float pitch) {
-            if (!SplatteredConfig.ENABLED.get()) return;
+            if (!SplatteredConfig.current.enabled) return;
             M model = this.getParentModel();
             boolean player = model instanceof PlayerModel<?>;
             if (Corpses.pending(entity.getId())) Corpses.capture(entity, model, stack, this.getTextureLocation(entity), player);
-            if (entity.isInvisible() || SplatteredConfig.MILD.get()) return;
+            if (entity.isInvisible() || SplatteredConfig.current.mild) return;
             float max = entity.getMaxHealth();
             float health = entity.getHealth();
             if (max <= 0.0F || health >= max * 0.92F) return;
@@ -68,7 +68,7 @@ public final class Wounds {
             int level = Mth.clamp((int) ((1.0F - health / max) * 4.0F - 0.3F), 0, 3);
             ResourceLocation wound = texture(this.getTextureLocation(entity), type, level, player);
             if (wound == null) return;
-            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), light, LivingEntityRenderer.getOverlayCoords(entity, 0.0F), 1.0F, 1.0F, 1.0F, 1.0F);
+            model.renderToBuffer(stack, buffers.getBuffer(RenderType.entityCutoutNoCull(wound)), light, LivingEntityRenderer.getOverlayCoords(entity, 0.0F));
         }
     }
 

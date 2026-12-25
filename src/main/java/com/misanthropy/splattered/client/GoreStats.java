@@ -1,24 +1,18 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.BloodType;
-import com.misanthropy.splattered.Splattered;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.client.Minecraft;
-import net.minecraft.commands.Commands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterClientCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.Arrays;
 import java.util.Locale;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class GoreStats {
 
     private static long renderNs;
@@ -39,10 +33,9 @@ public final class GoreStats {
         ticks++;
     }
 
-    @SubscribeEvent
-    public static void onRegister(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("splattered")
-                .then(Commands.literal("stats").executes(context -> {
+    public static void onRegister(com.mojang.brigadier.CommandDispatcher<net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource> dispatcher) {
+        dispatcher.register(ClientCommandManager.literal("splattered")
+                .then(ClientCommandManager.literal("stats").executes(context -> {
                     say(String.format(Locale.ROOT, "Gore: %d drops, %d chunks, %d stained faces. Draw %.1f us per frame over %d frames, tick %.1f us over %d ticks.",
                             GoreFx.size(), Chunks.size() + Corpses.size(), Stains.size(),
                             renderFrames == 0 ? 0.0 : renderNs / 1000.0 / renderFrames, renderFrames,
@@ -50,7 +43,7 @@ public final class GoreStats {
                     renderNs = renderFrames = tickNs = ticks = 0;
                     return 1;
                 }))
-                .then(Commands.literal("test").then(Commands.argument("type", StringArgumentType.word())
+                .then(ClientCommandManager.literal("test").then(ClientCommandManager.argument("type", StringArgumentType.word())
                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(Arrays.stream(BloodType.ALL).map(t -> t.name().toLowerCase(Locale.ROOT)), builder))
                         .executes(context -> {
                             String name = StringArgumentType.getString(context, "type").toUpperCase(Locale.ROOT);
