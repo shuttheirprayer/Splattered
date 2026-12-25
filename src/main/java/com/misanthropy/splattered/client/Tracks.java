@@ -17,14 +17,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Tracks {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -50,12 +44,10 @@ public final class Tracks {
         int seen;
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick() {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
-        if (level == null || mc.isPaused() || SplatteredConfig.MILD.get()) return;
+        if (level == null || mc.isPaused() || SplatteredConfig.current.mild) return;
         if ((++clock & 1) != 0) return;
         long start = System.nanoTime();
         try {
@@ -70,7 +62,7 @@ public final class Tracks {
     private static void scan(Minecraft mc, ClientLevel level) {
         Camera camera = mc.gameRenderer.getMainCamera();
         if (!camera.isInitialized()) return;
-        Vec3 cam = camera.getPosition();
+        Vec3 cam = camera.position();
         boolean stains = !Stains.isEmpty();
         boolean reduced = ShaderPackCompat.reducedVisuals();
         for (Entity entity : level.entitiesForRendering()) {
@@ -132,8 +124,7 @@ public final class Tracks {
         }
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         TRACKS.clear();
     }
 }

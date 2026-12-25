@@ -1,16 +1,10 @@
 package com.misanthropy.splattered.client;
 
 import com.misanthropy.splattered.SplatteredConfig;
-import net.minecraft.Util;
-import net.minecraft.client.GraphicsStatus;
-import net.minecraft.client.Minecraft;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.ModList;
+import net.minecraft.util.Util;
 
 import java.lang.reflect.Method;
 
-@OnlyIn(Dist.CLIENT)
 public final class ShaderPackCompat {
 
     private static final long REFRESH_MILLIS = 1000L;
@@ -36,13 +30,13 @@ public final class ShaderPackCompat {
     }
 
     public static boolean reducedVisuals() {
-        return SplatteredConfig.REDUCED_VISUALS.get() || isShaderPackActive() || Minecraft.getInstance().options.graphicsMode().get() == GraphicsStatus.FAST;
+        return SplatteredConfig.current.reducedVisuals || isShaderPackActive();
     }
 
     private static boolean query() {
         if (!initialized) {
             initialized = true;
-            if (ModList.get().isLoaded("oculus") || ModList.get().isLoaded("iris")) {
+            if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("oculus") || net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")) {
                 try {
                     Class<?> type = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false, ShaderPackCompat.class.getClassLoader());
                     api = type.getMethod("getInstance").invoke(null);
