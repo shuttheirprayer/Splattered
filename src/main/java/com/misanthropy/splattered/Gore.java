@@ -11,18 +11,18 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.network.PacketDistributor;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.network.PacketDistributor;
 
 import java.util.IdentityHashMap;
 import java.util.Map;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID)
+@EventBusSubscriber(modid = Splattered.MOD_ID)
 public final class Gore {
 
     private static final double RANGE = 48.0;
@@ -40,13 +40,13 @@ public final class Gore {
     }
 
     public static void spray(LivingEntity victim, Vec3 at, Vec3 dir, float amount, boolean heavy) {
-        if (victim.level().isClientSide || !BloodTypes.of(victim).bleeds()) return;
+        if (victim.level().isClientSide() || !BloodTypes.of(victim).bleeds()) return;
         Pending pending = merge(victim, at, dir, amount);
         if (heavy) pending.flags |= GoreNetwork.S2CGore.HEAVY;
     }
 
     public static void burst(LivingEntity victim, Vec3 dir, float power) {
-        if (victim.level().isClientSide || !BloodTypes.of(victim).bleeds()) return;
+        if (victim.level().isClientSide() || !BloodTypes.of(victim).bleeds()) return;
         Pending pending = merge(victim, victim.getBoundingBox().getCenter(), dir, power);
         pending.flags |= GoreNetwork.S2CGore.BURST;
     }
@@ -79,10 +79,10 @@ public final class Gore {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onDamage(LivingDamageEvent event) {
+    public static void onDamage(LivingDamageEvent.Pre event) {
         LivingEntity victim = event.getEntity();
-        float amount = event.getAmount();
-        if (event.isCanceled() || amount < 0.3F || victim.level().isClientSide) return;
+        float amount = event.getNewDamage();
+        if (amount < 0.3F || victim.level().isClientSide()) return;
         DamageSource source = event.getSource();
         if (bloodless(source) || !BloodTypes.of(victim).bleeds()) return;
         Vec3[] hit = locate(victim, source);
@@ -97,7 +97,7 @@ public final class Gore {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         LivingEntity victim = event.getEntity();
-        if (event.isCanceled() || victim.level().isClientSide) return;
+        if (event.isCanceled() || victim.level().isClientSide()) return;
         Pending pending = PENDING.get(victim);
         if (pending == null) return;
         pending.flags |= GoreNetwork.S2CGore.KILL;
@@ -105,8 +105,8 @@ public final class Gore {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || PENDING.isEmpty()) return;
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (PENDING.isEmpty()) return;
         for (Map.Entry<LivingEntity, Pending> entry : PENDING.entrySet()) {
             send(entry.getKey(), entry.getValue());
         }
@@ -118,14 +118,14 @@ public final class Gore {
         Vec3 dir = pending.dir.lengthSqr() < 1.0E-6 ? new Vec3(0.0, 1.0, 0.0) : pending.dir.normalize();
         GoreNetwork.S2CGore packet = new GoreNetwork.S2CGore(victim.getId(), victim.getX(), victim.getY(), victim.getZ(),
                 (float) (pending.at.x - victim.getX()), (float) (pending.at.y - victim.getY()), (float) (pending.at.z - victim.getZ()),
-                pack(dir.x), pack(dir.y), pack(dir.z), pending.amount, pending.flags, level.random.nextInt());
+                pack(dir.x), pack(dir.y), pack(dir.z), pending.amount, pending.flags, level.getRandom().nextInt());
         for (ServerPlayer viewer : level.players()) {
-            if (viewer.distanceToSqr(pending.at) < RANGE * RANGE) GoreNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> viewer), packet);
+            if (viewer.distanceToSqr(pending.at) < RANGE * RANGE) PacketDistributor.sendToPlayer(viewer, packet);
         }
     }
 
     private static byte pack(double value) {
-        return (byte) Mth.clamp(Math.round(value * 127.0), -127, 127);
+        return (byte) Math.clamp(Math.round(value * 127.0), -127, 127);
     }
 
     private static Vec3[] locate(LivingEntity victim, DamageSource source) {
@@ -158,6 +158,6 @@ public final class Gore {
     }
 
     private static Vec3 nearest(AABB box, Vec3 point) {
-        return new Vec3(Mth.clamp(point.x, box.minX, box.maxX), Mth.clamp(point.y, box.minY + box.getYsize() * 0.35, box.maxY), Mth.clamp(point.z, box.minZ, box.maxZ));
+        return new Vec3(Math.clamp(point.x, box.minX, box.maxX), Math.clamp(point.y, box.minY + box.getYsize() * 0.35, box.maxY), Math.clamp(point.z, box.minZ, box.maxZ));
     }
 }
