@@ -6,24 +6,17 @@ import com.misanthropy.splattered.Splattered;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.slf4j.Logger;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Chunks {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -109,7 +102,7 @@ public final class Chunks {
     }
 
     static void burst(ClientLevel level, Vec3 at, Vec3 dir, int n, float power, float scale, BloodType type, RandomSource random) {
-        if (!SplatteredConfig.GIBS.get()) return;
+        if (!SplatteredConfig.current.gibs) return;
         if (ShaderPackCompat.reducedVisuals()) n = (n + 1) / 2;
         for (int k = 0; k < n; k++) {
             Vec3 v = GoreFx.cone(dir.scale(0.45).add(0.0, 0.8, 0.0), 0.9F, random).scale((0.16 + 0.26 * random.nextDouble()) * (0.7 + 0.3 * Math.min(power, 2.5F)));
@@ -155,7 +148,7 @@ public final class Chunks {
         AXIS_Y[i] = (float) axis.y;
         AXIS_Z[i] = (float) axis.z;
         AGE[i] = 0;
-        LIFE[i] = (short) Math.min(300 + random.nextInt(120), SplatteredConfig.GIB_LIFETIME.get() * 20);
+        LIFE[i] = (short) Math.min(300 + random.nextInt(120), SplatteredConfig.current.gibLifetimeSeconds * 20);
         TYPE[i] = (byte) type.ordinal();
         EVERY[i] = 1;
         REST[i] = false;
@@ -169,8 +162,8 @@ public final class Chunks {
     }
 
     private static int light(ClientLevel level, BloodType type, double x, double y, double z) {
-        if (type.glow) return LightTexture.FULL_BRIGHT;
-        return LevelRenderer.getLightColor(level, GoreFx.CURSOR.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
+        if (type.glow) return LightCoordsUtil.FULL_BRIGHT;
+        return LightCoordsUtil.getLightCoords(level, GoreFx.CURSOR.set(Mth.floor(x), Mth.floor(y), Mth.floor(z)));
     }
 
     public static void wipe(double x, double y, double z, double radius) {
@@ -220,9 +213,8 @@ public final class Chunks {
         SEED[i] = SEED[last];
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || count == 0) return;
+    public static void onClientTick() {
+        if (count == 0) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -244,7 +236,7 @@ public final class Chunks {
         boolean slowed = Splattered.time().slowed();
         int i = 0;
         while (i < count) {
-            EVERY[i] = slowed ? (byte) Mth.clamp(Splattered.time().every(X[i], Y[i], Z[i]), 1, 127) : 1;
+            EVERY[i] = slowed ? (byte) Math.clamp(Splattered.time().every(X[i], Y[i], Z[i]), 1, 127) : 1;
             if (Splattered.time().skip(EVERY[i])) {
                 i++;
                 continue;
@@ -371,7 +363,7 @@ public final class Chunks {
             float cx = (float) (wx - baseX);
             float cy = (float) (wy - baseY);
             float cz = (float) (wz - baseZ);
-            float shrink = REST[i] ? 1.0F : Mth.clamp((LIFE[i] - AGE[i] - t) / 10.0F, 0.0F, 1.0F);
+            float shrink = REST[i] ? 1.0F : Math.clamp((LIFE[i] - AGE[i] - t) / 10.0F, 0.0F, 1.0F);
             float cell = SIZE[i] * shrink;
             if (cell <= 0.002F) continue;
             float base = cy - SINK[i];
@@ -427,8 +419,7 @@ public final class Chunks {
         }
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         count = 0;
         cursor = 0;
     }

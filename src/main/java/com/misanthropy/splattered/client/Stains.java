@@ -9,8 +9,7 @@ import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.client.renderer.LevelRenderer;
-import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.util.LightCoordsUtil;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
@@ -19,18 +18,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.slf4j.Logger;
 
 import java.util.ArrayDeque;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Stains {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -158,16 +151,16 @@ public final class Stains {
         float s = (float) ((lx * a[0] + ly * a[1] + lz * a[2]) + (a[1] < 0 ? 1 : 0)) * RES;
         float t = (float) ((lx * a[3] + ly * a[4] + lz * a[5]) + (a[4] < 0 ? 1 : 0)) * RES;
         double along = face.getAxis().choose(lx, ly, lz);
-        int plane = Mth.clamp((int) Math.round(along * 16.0), 0, 16);
+        int plane = Math.clamp((int) Math.round(along * 16.0), 0, 16);
         float vs = vx * a[0] + vy * a[1] + vz * a[2];
         float vt = vx * a[3] + vy * a[4] + vz * a[5];
         float speed = Mth.sqrt(vx * vx + vy * vy + vz * vz);
         float tangent = Mth.sqrt(vs * vs + vt * vt);
-        float radius = Mth.clamp(size * RES * (0.8F + speed * 2.2F), 0.6F, 7.5F);
+        float radius = Math.clamp(size * RES * (0.8F + speed * 2.2F), 0.6F, 7.5F);
         float stretch = 1.0F + Math.min(radius > 2.2F ? 0.9F : 2.2F, tangent / Math.max(0.05F, speed) * 1.8F * Math.min(1.0F, speed * 3.0F));
         float ds = tangent > 1.0E-4F ? vs / tangent : 1.0F;
         float dt = tangent > 1.0E-4F ? vt / tangent : 0.0F;
-        int strength = Mth.clamp((int) (70 + size * 900), 60, 200);
+        int strength = Math.clamp((int) (70 + size * 900), 60, 200);
         blob(level, bx, by, bz, dir, plane, s, t, radius, stretch, ds, dt, strength, type, random);
         if (radius > 2.0F) {
             int lobes = 1 + random.nextInt(3);
@@ -381,7 +374,7 @@ public final class Stains {
     private static int sample(ClientLevel level, Face face) {
         Direction dir = Direction.from3DDataValue(face.dir);
         CURSOR.set(BlockPos.getX(face.pos) + dir.getStepX(), BlockPos.getY(face.pos) + dir.getStepY(), BlockPos.getZ(face.pos) + dir.getStepZ());
-        return LevelRenderer.getLightColor(level, CURSOR);
+        return LightCoordsUtil.getLightCoords(level, CURSOR);
     }
 
     private static void kill(Face face) {
@@ -398,9 +391,8 @@ public final class Stains {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || FACES.isEmpty()) return;
+    public static void onClientTick() {
+        if (FACES.isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -408,7 +400,7 @@ public final class Stains {
             return;
         }
         if (mc.isPaused()) return;
-        int lifetime = SplatteredConfig.STAIN_LIFETIME.get() * 20;
+        int lifetime = SplatteredConfig.current.stainLifetimeSeconds * 20;
         if (lifetime != STAGES[GONE]) {
             for (int i = 1; i <= GONE; i++) STAGES[i] = DEFAULT_STAGES[i] * lifetime / DEFAULT_STAGES[GONE];
             for (Face face : ORDER) face.next = clock;
@@ -475,7 +467,7 @@ public final class Stains {
             }
             face.next = clock;
         }
-        int light = face.glow ? LightTexture.FULL_BRIGHT : sample(level, face);
+        int light = face.glow ? LightCoordsUtil.FULL_BRIGHT : sample(level, face);
         if (light != face.light) {
             face.light = light;
             version++;
@@ -539,12 +531,12 @@ public final class Stains {
                 int i = pt * RES + ps;
                 int stage = STAGE[i];
                 if (stage < 0) {
-                    soak.setPixelRGBA(ox + ps, oy + pt, 0);
+                    soak.setPixelABGR(ox + ps, oy + pt, 0);
                     int j = i - RES - 1;
                     if (ps > 0 && pt > 0 && STAGE[j] >= 0 && STAGE[j] < 3 && DIST[j] >= 2) {
-                        image.setPixelRGBA(ox + ps, oy + pt, abgr(0.04F, 0.016F, 0.016F, 0.12F * (1.0F - STAGE[j] / 3.0F)));
+                        image.setPixelABGR(ox + ps, oy + pt, abgr(0.04F, 0.016F, 0.016F, 0.12F * (1.0F - STAGE[j] / 3.0F)));
                     } else {
-                        image.setPixelRGBA(ox + ps, oy + pt, 0);
+                        image.setPixelABGR(ox + ps, oy + pt, 0);
                     }
                     continue;
                 }
@@ -567,18 +559,18 @@ public final class Stains {
                 float clot = GoreAtlas.hash(seedX + ps * 3 + 1, seedY + pt * 5 + 2, face.dir + 29);
                 if (band >= 2 && clot > 0.9F || band == 1 && clot > 0.95F) k *= 0.55F;
                 float alpha = type.alpha * SOLID[band] * (1.0F - 0.45F * dry) * FADE[stage];
-                image.setPixelRGBA(ox + ps, oy + pt, abgr(r * k, g * k, b * k, alpha));
+                image.setPixelABGR(ox + ps, oy + pt, abgr(r * k, g * k, b * k, alpha));
                 float[] tw = TINT_WET[type.ordinal()];
                 float[] td = TINT_DRY[type.ordinal()];
                 float darken = 1.0F - 0.12F * band;
-                soak.setPixelRGBA(ox + ps, oy + pt, abgr(Mth.lerp(dry, tw[0], td[0]) * darken, Mth.lerp(dry, tw[1], td[1]) * darken,
+                soak.setPixelABGR(ox + ps, oy + pt, abgr(Mth.lerp(dry, tw[0], td[0]) * darken, Mth.lerp(dry, tw[1], td[1]) * darken,
                         Mth.lerp(dry, tw[2], td[2]) * darken, 0.92F * type.alpha * FADE[stage]));
             }
         }
         if (face.glow != glow) version++;
         face.glow = glow;
-        if (glow && face.light != LightTexture.FULL_BRIGHT) {
-            face.light = LightTexture.FULL_BRIGHT;
+        if (glow && face.light != LightCoordsUtil.FULL_BRIGHT) {
+            face.light = LightCoordsUtil.FULL_BRIGHT;
             version++;
         }
         return true;
@@ -620,10 +612,10 @@ public final class Stains {
     }
 
     private static int abgr(float r, float g, float b, float a) {
-        int ri = Mth.clamp((int) (r * 255.0F), 0, 255);
-        int gi = Mth.clamp((int) (g * 255.0F), 0, 255);
-        int bi = Mth.clamp((int) (b * 255.0F), 0, 255);
-        int ai = Mth.clamp((int) (a * 255.0F), 0, 255);
+        int ri = Math.clamp((int) (r * 255.0F), 0, 255);
+        int gi = Math.clamp((int) (g * 255.0F), 0, 255);
+        int bi = Math.clamp((int) (b * 255.0F), 0, 255);
+        int ai = Math.clamp((int) (a * 255.0F), 0, 255);
         return ai << 24 | bi << 16 | gi << 8 | ri;
     }
 
@@ -701,11 +693,11 @@ public final class Stains {
             if (state.isAir()) continue;
             VoxelShape shape = state.getCollisionShape(level, CURSOR);
             if (shape.isEmpty()) continue;
-            int plane = Mth.clamp((int) Math.round(shape.max(Direction.Axis.Y) * 16.0), 0, 16);
+            int plane = Math.clamp((int) Math.round(shape.max(Direction.Axis.Y) * 16.0), 0, 16);
             Face face = FACES.get(key(BlockPos.asLong(bx, by, bz), Direction.UP.get3DDataValue(), plane));
             if (face == null || face.dead) continue;
-            int ps = Mth.clamp((int) ((x - bx) * RES), 0, RES - 1);
-            int pt = Mth.clamp((int) ((z - bz) * RES), 0, RES - 1);
+            int ps = Math.clamp((int) ((x - bx) * RES), 0, RES - 1);
+            int pt = Math.clamp((int) ((z - bz) * RES), 0, RES - 1);
             int best = -1;
             for (int dt = -1; dt <= 1; dt++) {
                 for (int ds = -1; ds <= 1; ds++) {
@@ -732,7 +724,7 @@ public final class Stains {
         if (state.isAir()) return;
         VoxelShape shape = state.getCollisionShape(level, CURSOR);
         if (shape.isEmpty()) return;
-        int plane = Mth.clamp((int) Math.round(shape.max(Direction.Axis.Y) * 16.0), 0, 16);
+        int plane = Math.clamp((int) Math.round(shape.max(Direction.Axis.Y) * 16.0), 0, 16);
         float fx = -Mth.sin(yaw * Mth.DEG_TO_RAD);
         float fz = Mth.cos(yaw * Mth.DEG_TO_RAD);
         float side = (left ? -1.0F : 1.0F) * 0.125F;
@@ -783,8 +775,7 @@ public final class Stains {
         sweep = sweepList.length;
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         if (!FACES.isEmpty()) clear();
     }
 }

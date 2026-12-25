@@ -14,17 +14,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
 
-@Mod.EventBusSubscriber(modid = Splattered.MOD_ID, value = Dist.CLIENT)
 public final class Flows {
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -112,7 +106,7 @@ public final class Flows {
 
     static void pool(ClientLevel level, Entity entity, BloodType type, float bulk) {
         AABB box = entity.getBoundingBox();
-        float target = Mth.clamp(3.0F + bulk * 5.0F, 3.0F, 14.0F) * Mth.sqrt(type.amount) * Stains.RES / 16.0F;
+        float target = Math.clamp(3.0F + bulk * 5.0F, 3.0F, 14.0F) * Mth.sqrt(type.amount) * Stains.RES / 16.0F;
         poolAt(level, (box.minX + box.maxX) * 0.5, box.minY, (box.minZ + box.maxZ) * 0.5, target, type);
     }
 
@@ -135,7 +129,7 @@ public final class Flows {
             pool.bx = bx;
             pool.by = by;
             pool.bz = bz;
-            pool.plane = Mth.clamp((int) Math.round(top * 16.0), 0, 16);
+            pool.plane = Math.clamp((int) Math.round(top * 16.0), 0, 16);
             pool.s = (float) (cx - bx) * Stains.RES;
             pool.t = (float) (cz - bz) * Stains.RES;
             pool.target = target;
@@ -146,9 +140,8 @@ public final class Flows {
         }
     }
 
-    @SubscribeEvent
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || isEmpty()) return;
+    public static void onClientTick() {
+        if (isEmpty()) return;
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null) {
@@ -217,8 +210,7 @@ public final class Flows {
         POOLS.clear();
     }
 
-    @SubscribeEvent
-    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLogout() {
         clear();
     }
 }

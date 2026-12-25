@@ -28,7 +28,7 @@ final class SodiumVerts {
         soak = soakPass;
         pending = 0;
         writer = VertexBufferWriter.tryOf(consumer);
-        if (soakPass && writer != null && soakFormat == null) soakFormat = VertexFormatRegistry.instance().get(DefaultVertexFormat.POSITION_COLOR_TEX);
+        if (soakPass && writer != null && soakFormat == null) soakFormat = VertexFormatRegistry.instance().get(DefaultVertexFormat.POSITION_TEX_COLOR);
         return writer != null;
     }
 
@@ -47,9 +47,9 @@ final class SodiumVerts {
         MemoryUtil.memPutFloat(p, px);
         MemoryUtil.memPutFloat(p + 4, py);
         MemoryUtil.memPutFloat(p + 8, pz);
-        MemoryUtil.memPutInt(p + 12, -1);
-        MemoryUtil.memPutFloat(p + 16, u);
-        MemoryUtil.memPutFloat(p + 20, v);
+        MemoryUtil.memPutFloat(p + 12, u);
+        MemoryUtil.memPutFloat(p + 16, v);
+        MemoryUtil.memPutInt(p + 20, -1);
         if (++pending == CAPACITY) flush();
     }
 
