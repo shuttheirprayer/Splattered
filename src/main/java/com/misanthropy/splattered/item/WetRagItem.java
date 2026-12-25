@@ -10,7 +10,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.network.PacketDistributor;
 
 public class WetRagItem extends Item {
 
@@ -25,16 +24,18 @@ public class WetRagItem extends Item {
         Level level = context.getLevel();
         Player player = context.getPlayer();
         Vec3 at = context.getClickLocation();
-        level.playSound(player, context.getClickedPos(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.8F, 0.7F + level.random.nextFloat() * 0.2F);
+        level.playSound(player, context.getClickedPos(), SoundEvents.BRUSH_GENERIC, SoundSource.PLAYERS, 0.8F, 0.7F + level.getRandom().nextFloat() * 0.2F);
         level.playSound(player, context.getClickedPos(), SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 0.18F, 1.5F);
         if (level instanceof ServerLevel serverLevel) {
-            GoreNetwork.CHANNEL.send(PacketDistributor.TRACKING_CHUNK.with(() -> serverLevel.getChunkAt(context.getClickedPos())),
-                    new GoreNetwork.S2CWipe(at.x, at.y, at.z, RADIUS));
+            var packet = new GoreNetwork.S2CWipe(at.x, at.y, at.z, RADIUS);
+            for (var viewer : net.fabricmc.fabric.api.networking.v1.PlayerLookup.tracking(serverLevel, context.getClickedPos())) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer, packet);
+            }
             if (player != null) {
-                context.getItemInHand().hurtAndBreak(1, player, broken -> broken.broadcastBreakEvent(context.getHand()));
-                player.getCooldowns().addCooldown(this, 6);
+                context.getItemInHand().hurtAndBreak(1, player, context.getHand().asEquipmentSlot());
+                player.getCooldowns().addCooldown(context.getItemInHand(), 6);
             }
         }
-        return InteractionResult.sidedSuccess(level.isClientSide);
+        return InteractionResult.SUCCESS;
     }
 }
